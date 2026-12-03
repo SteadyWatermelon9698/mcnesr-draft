@@ -169,7 +169,7 @@
     "display": 16,
     "name": "度日如年",
     "desc": "对方结束时间额外加基础时间的10%",
-    "cost": 3,
+    "cost": 2,
     "category": "time_mod",
     "target": "opponent",
     "penalty": null,

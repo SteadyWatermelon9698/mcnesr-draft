@@ -176,34 +176,49 @@ function downloadJSON(filename, data) {
 }
 
 // BP 结束后交给计时 / 算分模块的结果
-function buildSummary() {
+// 某一局 BP 结束时双方的卡
+function playersSummary(st) {
   const players = {};
   for (const p of ["A", "B"]) {
     players[p] = {
       name: session.init.names?.[p] || p,
-      pointsLeft: state.players[p].points,
-      cards: state.players[p].cards
+      pointsLeft: st.players[p].points,
+      cards: st.players[p].cards
         .filter((c) => !c.cancelled)
-        .map((c) => ({ id: c.cardId, name: cardName(c.cardId), via: c.via })),
-      cancelled: state.players[p].cards.filter((c) => c.cancelled).map((c) => cardName(c.cardId)),
+        .map((c) => ({ id: c.cardId, name: st.cards[c.cardId].name, via: c.via })),
+      cancelled: st.players[p].cards.filter((c) => c.cancelled).map((c) => st.cards[c.cardId].name),
     };
   }
-  const sr = session.series;
-  return {
-    ...(sr
-      ? {
-          series: {
-            game: sr.game,
-            wins: sr.wins,
-            history: sr.history.map(({ game, seed, first, winner, times, pointsLeft }) => ({ game, seed, first, winner, times, pointsLeft })),
-          },
-        }
-      : {}),
+  return players;
+}
+
+function buildSummary() {
+  const current = {
     rngSeed: session.init.rngSeed,
     seed: state.seed.chosen,
     first: state.first,
-    players,
+    players: playersSummary(state),
   };
+  const sr = session.series;
+  if (!sr) return current;
+
+  // BO3: 已结束的每一局都从日志重放, 得到完整的 BP 结果
+  const games = sr.history.map((h) => {
+    const st = replay(initialState(h.init), h.log);
+    return {
+      game: h.game,
+      rngSeed: h.init.rngSeed,
+      seed: st.seed.chosen,
+      first: h.first,
+      winner: h.winner,
+      times: h.times,
+      players: playersSummary(st),
+    };
+  });
+  // 系列赛还没结束时, 把当前这一局也加上
+  if (!sr.over) games.push({ game: sr.game, ...current, winner: sr.currentWinner, times: sr.currentTimes });
+
+  return { series: { wins: sr.wins, over: sr.over, games } };
 }
 
 // ---------------- 渲染 ----------------
@@ -390,9 +405,13 @@ function renderPlayer(p) {
   const active = state.phase === "draft" && state.draft.turn === p;
   const flags = [];
   const drafting = state.phase === "draft";
-  // 拿过破釜沉舟(包括通晓或复制得到的)就一直显示 ∞
+  // 只有破釜沉舟生效的那次轮到显示 ∞; 其他时候照常显示上限, 拿过破釜沉舟的加一个标签
   const hasAllIn = pl.cards.some((c) => c.cardId === "all_in");
-  const slotCap = hasAllIn ? "∞" : state.config.maxSlots;
+  const unlimitedNow = active && state.draft.unlimited;
+  const slotCap = unlimitedNow ? "∞" : state.config.maxSlots;
+  if (hasAllIn && !unlimitedNow && !(drafting && pl.unlimitedNextTurn)) {
+    flags.push(`<span class="tag">破釜沉舟</span>`);
+  }
   if (drafting && pl.extraNextTurn) flags.push(`<span class="tag warn">下回合 +${pl.extraNextTurn} 张</span>`);
   if (drafting && pl.unlimitedNextTurn) flags.push(`<span class="tag warn">下回合不限张数</span>`);
   if (active && state.draft.unlimited) flags.push(`<span class="tag warn">本回合不限张数</span>`);
@@ -638,7 +657,7 @@ function renderSummary() {
   return `
     <div class="panel summary" style="margin-top:14px">
       <h2>BP 结果</h2>
-      <p>种子类型: <b>${esc(summary.seed)}</b></p>
+      <p>种子类型: <b>${esc(state.seed.chosen)}</b>${session.series ? `<span class="muted"> · JSON 里包含本系列赛已进行的每一局</span>` : ""}</p>
       <button id="copySummary">复制结果 JSON</button>
       <details>
         <summary>查看 JSON</summary>
@@ -681,32 +700,67 @@ function bindBoard(legal) {
 function onCardClick(cardId, legal) {
   const options = legal.filter((a) => a.type === "pickCard" && a.cardId === cardId);
   if (options.length === 0) return;
-  // 不需要目标的卡直接选
-  if (options.length === 1 && options[0].params === undefined) return dispatch(options[0]);
-  // 需要目标的卡: 弹窗让主持人选
+  // 所有卡都先弹窗确认, 防止点错; 需要目标的卡在弹窗里先选目标
   openModal(cardId, options);
 }
 
+// 当前弹窗的确认动作(按 Enter 时调用)
+let modalConfirm = null;
+
 function openModal(cardId, options) {
   const card = state.cards[cardId];
-  $modal.innerHTML = `
-    <div class="box panel">
-      <h2>${esc(card.name)}: 选择目标</h2>
-      <div class="card-desc">${esc(card.desc)}</div>
-      <div class="options">
-        ${options.map((a, i) => `<button data-opt="${i}">${esc(describeParams(a.player, cardId, a.params))}</button>`).join("")}
+  const player = options[0].player;
+  const needsTarget = options[0].params !== undefined;
+  let selected = needsTarget ? null : 0;
+
+  const draw = () => {
+    const costText = card.cost < 0 ? `获得 ${-card.cost} 分` : `花费 ${card.cost} 分`;
+    $modal.innerHTML = `
+      <div class="box panel confirm-box" style="--cat:var(--c-${card.category})">
+        <div class="confirm-who">${nameOf(player)} 选择</div>
+        <h2>#${card.display} ${esc(card.name)} <span class="muted">· ${costText}</span></h2>
+        <div class="card-desc">${esc(card.desc)}</div>
+        ${
+          needsTarget
+            ? `<h3 style="margin-top:12px">选择目标</h3>
+               <div class="options">
+                 ${options
+                   .map(
+                     (a, i) =>
+                       `<button data-opt="${i}" class="${i === selected ? "selected" : ""}">${esc(describeParams(player, cardId, a.params))}</button>`,
+                   )
+                   .join("")}
+               </div>`
+            : ""
+        }
+        <div class="confirm-actions">
+          <button id="modalCancel">取消 (Esc)</button>
+          <button id="modalOk" class="primary" ${selected === null ? "disabled" : ""}>确认 (Enter)</button>
+        </div>
       </div>
-      <button id="modalCancel">取消</button>
-    </div>
-  `;
+    `;
+    $modal.querySelectorAll("[data-opt]").forEach((btn) => {
+      btn.onclick = () => {
+        selected = Number(btn.dataset.opt);
+        draw();
+      };
+    });
+    document.getElementById("modalCancel").onclick = closeModal;
+    document.getElementById("modalOk").onclick = () => modalConfirm?.();
+  };
+
+  modalConfirm = () => {
+    if (selected === null) return;
+    const action = options[selected];
+    closeModal();
+    dispatch(action);
+  };
+  draw();
   $modal.classList.remove("hidden");
-  $modal.querySelectorAll("[data-opt]").forEach((btn) => {
-    btn.onclick = () => dispatch(options[Number(btn.dataset.opt)]);
-  });
-  document.getElementById("modalCancel").onclick = closeModal;
 }
 
 function closeModal() {
+  modalConfirm = null;
   $modal.classList.add("hidden");
   $modal.innerHTML = "";
 }
@@ -717,6 +771,10 @@ document.addEventListener("keydown", (e) => {
     undo();
   }
   if (e.key === "Escape") closeModal();
+  if (e.key === "Enter" && modalConfirm) {
+    e.preventDefault();
+    modalConfirm();
+  }
 });
 
 // ---------------- 启动 ----------------
