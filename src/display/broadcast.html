@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>mcnesr 导播画面</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./display.css" />
+  </head>
+  <body class="transparent">
+    <!--
+      导播画面(OBS 浏览器源, 1920x1080, 背景透明)
+      两个选手画面框是透明的: 在 OBS 里把选手的游戏画面放在这个浏览器源"下面",
+      对齐到框里即可。框的位置(左上角坐标和尺寸):
+        选手一: x=24,  y=120, 922x515
+        选手二: x=974, y=120, 922x515
+      网址参数:
+        ?title=xxx        覆盖标题
+        &placeholder=1    在框里显示占位底纹(调整布局时用)
+    -->
+    <div class="stage" id="stage"><div class="waiting">等待控制面板……</div></div>
+    <script type="module" src="./broadcast.js"></script>
+  </body>
+</html>

@@ -240,3 +240,37 @@ details.pool ul { columns: 3; margin: 8px 0 0; padding-left: 18px; font-size: 13
 .scoreboard th { color: var(--muted); font-weight: 500; }
 .scoreboard td.win { color: var(--good); font-weight: 600; }
 .scoreboard tr.current td { color: var(--muted); }
+
+/* ---------- 确认弹窗 ---------- */
+.confirm-box { border-top: 4px solid var(--cat, var(--accent)); }
+.confirm-who { font-size: 12px; color: var(--accent); margin-bottom: 4px; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.modal .options button.selected { border-color: var(--accent); background: rgba(90, 169, 255, 0.15); }
+
+/* ---------- 大屏切换 / 同步状态 ---------- */
+.scenebar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -4px 0 14px; }
+.scenebar .spacer { flex: 1; }
+.scenebar a { color: var(--accent); text-decoration: none; font-size: 13px; }
+.scenebar a:hover { text-decoration: underline; }
+.sync { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.sync.ok { color: var(--good); border-color: var(--good); }
+.sync.off { color: var(--warn); border-color: var(--warn); }
+
+/* 已被选走的牌留在原位 */
+.card.picked { opacity: 0.6; }
+.card.picked-A { border-color: #4da3ff; }
+.card.picked-B { border-color: #ff9f43; }
+.picked-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: #0b1220;
+  border-radius: 0 0 8px 8px;
+}
+.card.picked-A .picked-mark { background: #4da3ff; }
+.card.picked-B .picked-mark { background: #ff9f43; }

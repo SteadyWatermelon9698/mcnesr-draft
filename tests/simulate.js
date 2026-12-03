@@ -25,7 +25,7 @@ function check(s, game) {
   // 1. 每张卡恰好在一个地方: 卡池 / 待选区 / 某人手里(复制出的实例不算)
   const located = [
     ...s.pool,
-    ...s.display.map((e) => e.cardId),
+    ...s.display.filter((e) => !e.pickedBy).map((e) => e.cardId),
     ...["A", "B"].flatMap((p) => s.players[p].cards.filter((c) => c.via !== "copy").map((c) => c.cardId)),
   ];
   if (located.length !== allIds.length || new Set(located).size !== allIds.length) {

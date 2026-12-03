@@ -21,7 +21,7 @@ export function toDraft({ display, first = "A", rngSeed = 1, config } = {}) {
   s = apply(s, { type: "banSeed", player: sec, seedType: seeds[1] });
   s = apply(s, { type: "pickSeed", player: first, seedType: seeds[2] });
   if (display) {
-    s.display = display.map((cardId) => ({ cardId, vetoed: false }));
+    s.display = display.map((cardId) => ({ cardId, vetoed: false, pickedBy: null }));
     s.pool = cards.map((c) => c.id).filter((id) => !display.includes(id));
   }
   return s;
@@ -29,4 +29,5 @@ export function toDraft({ display, first = "A", rngSeed = 1, config } = {}) {
 
 export const pick = (s, player, cardId, params) => apply(s, { type: "pickCard", player, cardId, params });
 export const pass = (s, player) => apply(s, { type: "pass", player });
+export const openCards = (s) => s.display.filter((e) => !e.pickedBy);
 export const uidOf = (s, player, cardId) => s.players[player].cards.find((c) => c.cardId === cardId).uid;

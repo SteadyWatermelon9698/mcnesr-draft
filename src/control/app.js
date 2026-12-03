@@ -7,9 +7,10 @@
 // session 存在 localStorage 里, 刷新页面不会丢; 同时通过 BroadcastChannel 广播, 以后的 OBS 展示页可以直接接收。
 
 import { createInitialState, apply, replay, getLegalActions, EngineError, other } from "../engine/index.js";
+import { publish } from "../shared/live.js";
 
 const STORAGE_KEY = "mcnesr-draft/session";
-const channel = "BroadcastChannel" in window ? new BroadcastChannel("mcnesr-draft") : null;
+let synced = null; // 服务器是否收到了最新状态(null = 还没试过)
 
 const PHASE_LABEL = {
   setup: "准备",
@@ -60,7 +61,45 @@ function save() {
   } catch {
     // 某些环境没有 localStorage, 忽略即可
   }
-  channel?.postMessage({ session, state });
+  if (session && state) {
+    publish(snapshot()).then((ok) => {
+      if (ok !== synced) {
+        synced = ok;
+        const el = document.getElementById("syncStatus");
+        if (el) el.outerHTML = syncBadge();
+      }
+    });
+  }
+}
+
+// 发给大屏和导播画面的快照
+function snapshot() {
+  const sr = session.series;
+  return {
+    v: 1,
+    title: session.init.title || "网易速通趣味赛",
+    names: session.init.names ?? {},
+    scene: session.scene ?? "auto",
+    allSeeds: SEEDS,
+    series: sr
+      ? { game: sr.game, wins: sr.wins, over: sr.over, history: sr.history.map((h) => ({ game: h.game, seed: h.seed, winner: h.winner })) }
+      : null,
+    state,
+    updatedAt: Date.now(),
+  };
+}
+
+function syncBadge() {
+  if (synced === true) return `<span id="syncStatus" class="sync ok" title="OBS 画面会实时更新">大屏已同步</span>`;
+  if (synced === false)
+    return `<span id="syncStatus" class="sync off" title="没有连上 npm start 启动的服务器, 只有同一个浏览器里的大屏能更新">大屏未连接服务器</span>`;
+  return `<span id="syncStatus" class="sync">……</span>`;
+}
+
+function setScene(scene) {
+  session.scene = scene;
+  save();
+  render();
 }
 
 function restore() {
@@ -248,6 +287,7 @@ function renderSetup() {
   $app.innerHTML = `
     <div class="setup panel">
       <h1>新的一局</h1>
+      <div class="row"><label>比赛名称</label><input id="title" value="网易速通趣味赛" /></div>
       <div class="row"><label>选手 A</label><input id="nameA" placeholder="名字(可选)" /></div>
       <div class="row"><label>选手 B</label><input id="nameB" placeholder="名字(可选)" /></div>
       <div class="row"><label>先手</label>
@@ -289,6 +329,7 @@ function renderSetup() {
         rngSeed: bo3 ? `${rngSeed}-g1` : rngSeed,
         config,
         names: { A: document.getElementById("nameA").value.trim(), B: document.getElementById("nameB").value.trim() },
+        title: document.getElementById("title").value.trim(),
       },
       log: [],
       series: bo3
@@ -347,7 +388,26 @@ function renderTopbar() {
       <button id="exportBtn">导出日志</button>
       <button id="newBtn" class="danger">新的一局</button>
     </div>
+    ${renderSceneBar()}
   `;
+}
+
+// 大屏画面切换: 自动 / 种子 BP / 选卡 BP
+function renderSceneBar() {
+  const scene = session.scene ?? "auto";
+  const btn = (value, label) =>
+    `<button data-scene="${value}" class="${scene === value ? "primary" : ""}">${label}</button>`;
+  return `
+    <div class="scenebar">
+      <span class="muted">大屏画面</span>
+      ${btn("auto", "自动")}
+      ${btn("seed", "种子 BP")}
+      ${btn("draft", "选卡 BP")}
+      <span class="spacer"></span>
+      ${syncBadge()}
+      <a href="../display/" target="_blank">打开 BP 大屏</a>
+      <a href="../display/broadcast.html?placeholder=1" target="_blank">打开导播画面</a>
+    </div>`;
 }
 
 function renderSeeds(legal) {
@@ -446,12 +506,13 @@ function renderPlayer(p) {
 
 function renderCard(entry, isLegal) {
   const c = state.cards[entry.cardId];
-  const cls = ["card", isLegal ? "legal" : "", entry.vetoed ? "vetoed" : ""].join(" ");
+  const cls = ["card", isLegal ? "legal" : "", entry.vetoed ? "vetoed" : "", entry.pickedBy ? `picked picked-${entry.pickedBy}` : ""].join(" ");
   return `
-    <div class="${cls}" data-card="${esc(c.id)}" style="--cat:var(--c-${c.category})">
+    <div class="${cls}" ${entry.pickedBy ? "" : `data-card="${esc(c.id)}"`} style="--cat:var(--c-${c.category})">
       <div class="card-head"><span>#${c.display}</span><span class="card-cost ${c.cost < 0 ? "neg" : ""}">${c.cost} 分</span></div>
       <div class="card-name">${esc(c.name)}</div>
       <div class="card-desc">${esc(c.desc)}</div>
+      ${entry.pickedBy ? `<div class="picked-mark">${nameOf(entry.pickedBy)} 选择</div>` : ""}
     </div>
   `;
 }
@@ -670,6 +731,9 @@ function renderSummary() {
 // ---------------- 交互 ----------------
 
 function bindBoard(legal) {
+  document.querySelectorAll("[data-scene]").forEach((btn) => {
+    btn.onclick = () => setScene(btn.dataset.scene);
+  });
   if (session.series) bindSeries();
   document.getElementById("undoBtn").onclick = undo;
   document.getElementById("newBtn").onclick = newGame;
@@ -780,5 +844,5 @@ document.addEventListener("keydown", (e) => {
 // ---------------- 启动 ----------------
 
 await loadData();
-restore();
+if (restore()) save(); // 刷新页面后也把当前状态推给大屏
 render();

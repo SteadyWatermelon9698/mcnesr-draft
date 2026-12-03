@@ -53,7 +53,7 @@ function chooseSeed(st, type) {
   shuffleInPlace(st, st.pool);
   st.display = st.pool
     .splice(0, st.config.displaySize)
-    .map((cardId) => ({ cardId, vetoed: false }));
+    .map((cardId) => ({ cardId, vetoed: false, pickedBy: null }));
   st.phase = "draft";
   startRound(st, 1);
 }

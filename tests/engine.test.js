@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { apply, replay, getLegalActions } from "../src/engine/index.js";
-import { newGame, toDraft, pick, pass, uidOf, seeds } from "./helpers.js";
+import { newGame, toDraft, pick, pass, uidOf, openCards, seeds } from "./helpers.js";
 
 const ONE_COST = ["stone_age", "rainbow", "no_nether_brick", "no_spear", "death_tax", "piglin_bounty"];
 
@@ -20,6 +20,15 @@ test("种子 BP: 先手先禁, 后手再禁, 先手选", () => {
   assert.equal(s.phase, "draft");
   assert.equal(s.display.length, 8);
   assert.equal(s.pool.length, 30 - 8);
+});
+
+test("选走的牌留在待选区原位, 不能被再次选择", () => {
+  let s = toDraft({ display: ["stone_age", "rainbow", "no_nether_brick", "no_spear", "death_tax", "piglin_bounty", "melee_archer", "hard_mode"] });
+  s = pick(s, "B", "rainbow");
+  assert.equal(s.display[1].cardId, "rainbow");
+  assert.equal(s.display[1].pickedBy, "B");
+  assert.throws(() => pick(s, "A", "rainbow"), /不在待选区/);
+  assert.ok(!getLegalActions(s).some((a) => a.cardId === "rainbow"));
 });
 
 test("只剩一种种子类型时, 两次禁用后自动决定(BO3 第三局)", () => {
@@ -123,9 +132,14 @@ test("戛然而止禁用的牌不能选; Shuffle 后禁用失效", () => {
   assert.throws(() => pick(s, "A", "melee_archer"), /禁用/);
 
   s = pick(s, "A", "shuffle");
-  assert.equal(s.display.length, 6);
-  assert.ok(s.display.every((e) => !e.vetoed));
-  assert.equal(s.pool.length + s.display.length, 28);
+  assert.equal(openCards(s).length, 6);
+  assert.ok(openCards(s).every((e) => !e.vetoed));
+  assert.equal(s.pool.length + openCards(s).length, 28);
+  // 选走的牌留在原位, 标记了是谁选的
+  assert.equal(s.display.length, 8);
+  assert.equal(s.display[0].cardId, "veto");
+  assert.equal(s.display[0].pickedBy, "B");
+  assert.equal(s.display[1].pickedBy, "A");
 });
 
 test("戛然而止必须指定待选区里的目标", () => {
@@ -171,14 +185,15 @@ test("std::copy 复制 Shuffle 会再洗一次", () => {
   s = pick(s, "B", "shuffle");
   // Shuffle 可能把 std::copy 洗回卡池, 测试里手动把它放回待选区
   if (!s.display.some((e) => e.cardId === "std_copy")) {
+    const slot = s.display.find((e) => !e.pickedBy);
     s.pool = s.pool.filter((id) => id !== "std_copy");
-    s.pool.push(s.display[0].cardId);
-    s.display[0] = { cardId: "std_copy", vetoed: false };
+    s.pool.push(slot.cardId);
+    slot.cardId = "std_copy";
   }
   const rngBefore = s.rng;
   s = pick(s, "A", "std_copy", { target: uidOf(s, "B", "shuffle") });
   assert.notEqual(s.rng, rngBefore);
-  assert.equal(s.display.length, 6);
+  assert.equal(openCards(s).length, 6);
 });
 
 test("std::copy 复制对方的通晓万物: 一共占 3 个牌位", () => {

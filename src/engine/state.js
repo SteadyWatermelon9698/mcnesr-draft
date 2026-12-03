@@ -54,7 +54,7 @@ export function createInitialState({ cards, seedTypes, rngSeed = 1, config = {} 
     reseedBy: null, // 斗转星移持有者(后打出的覆盖前面的)
 
     pool: cards.map((c) => c.id), // 卡池: 不在待选区、也没被选走的卡
-    display: [], // 待选区 [{ cardId, vetoed }]
+    display: [], // 待选区 [{ cardId, vetoed, pickedBy }]; 被选走的牌留在原位, pickedBy 记录是谁选的
 
     players: { A: newPlayer(sp.A), B: newPlayer(sp.B) },
 

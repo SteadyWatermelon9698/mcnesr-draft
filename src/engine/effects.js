@@ -58,19 +58,25 @@ function findOpponentInstance(st, player, uid) {
 export const EFFECTS = {
   // 戛然而止: 禁用待选区的一张牌
   veto(st, player, params) {
-    const entry = st.display.find((e) => e.cardId === params.target);
+    const entry = st.display.find((e) => e.cardId === params.target && !e.pickedBy);
     if (!entry) fail("戛然而止的目标不在待选区");
     if (entry.vetoed) fail("这张牌已经被禁用了");
     entry.vetoed = true;
   },
 
-  // Shuffle: 待选区剩下的牌放回卡池(清除禁用), 洗牌后抽出同样数量
+  // Shuffle: 待选区里还没被选走的牌放回卡池(清除禁用), 洗牌后在原来的位置补上新牌。
+  // 已被选走的牌留在原位不动。卡池不够时, 补不上的位置空出来。
   shuffle(st) {
-    const count = st.display.length;
-    st.pool.push(...st.display.map((e) => e.cardId));
-    st.display = [];
+    const open = st.display.filter((e) => !e.pickedBy);
+    st.pool.push(...open.map((e) => e.cardId));
     shuffleInPlace(st, st.pool);
-    st.display = st.pool.splice(0, count).map((cardId) => ({ cardId, vetoed: false }));
+    st.display = st.display
+      .map((e) => {
+        if (e.pickedBy) return e;
+        const cardId = st.pool.shift();
+        return cardId ? { cardId, vetoed: false, pickedBy: null } : null;
+      })
+      .filter(Boolean);
   },
 
   // 通晓万物: 从卡池拿一张, 照常付费、占牌位

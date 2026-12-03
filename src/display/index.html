@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>mcnesr BP 大屏</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./display.css" />
+  </head>
+  <body>
+    <!--
+      BP 大屏(OBS 浏览器源, 1920x1080)
+      网址参数:
+        ?view=auto   跟随控制面板的"大屏画面"按钮(默认)
+        ?view=seed   固定显示种子 BP
+        ?view=draft  固定显示选卡 BP
+        &bg=transparent  背景透明
+    -->
+    <div class="stage" id="stage"><div class="waiting">等待控制面板……</div></div>
+    <script type="module" src="./display.js"></script>
+  </body>
+</html>

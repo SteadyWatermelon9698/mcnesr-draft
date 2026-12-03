@@ -7,11 +7,12 @@ import { acquire, isCleansable } from "./effects.js";
 // ---------- 选一张卡(不涉及回合推进) ----------
 
 // 从待选区选一张卡并结算效果。只改资源和卡牌, 不推进回合。
+// 选走的卡留在待选区原来的位置, 标记 pickedBy, 方便展示"谁选了哪张"。
 export function resolveTopPick(st, player, cardId, params, opts) {
-  const idx = st.display.findIndex((e) => e.cardId === cardId);
-  if (idx < 0) fail("这张牌不在待选区");
-  if (st.display[idx].vetoed) fail("这张牌已被戛然而止禁用");
-  st.display.splice(idx, 1);
+  const entry = st.display.find((e) => e.cardId === cardId && !e.pickedBy);
+  if (!entry) fail("这张牌不在待选区");
+  if (entry.vetoed) fail("这张牌已被戛然而止禁用");
+  entry.pickedBy = player;
   acquire(st, player, cardId, "pick", params, opts);
 }
 
@@ -35,7 +36,7 @@ function paramOptions(st, player, cardId, depth, pickedId) {
   switch (cardId) {
     case "veto":
       return st.display
-        .filter((e) => !e.vetoed && e.cardId !== pickedId)
+        .filter((e) => !e.vetoed && !e.pickedBy && e.cardId !== pickedId)
         .map((e) => ({ target: e.cardId }));
     case "cleanse":
       return opp
@@ -62,7 +63,7 @@ function paramOptions(st, player, cardId, depth, pickedId) {
 export function candidatePicks(st, player) {
   const out = [];
   for (const e of st.display) {
-    if (e.vetoed) continue;
+    if (e.vetoed || e.pickedBy) continue;
     for (const params of paramOptions(st, player, e.cardId, 0, e.cardId)) {
       out.push({ cardId: e.cardId, params });
     }
