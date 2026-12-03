@@ -1,0 +1,11 @@
+{
+  "id": "melee_archer",
+  "display": 1,
+  "name": "近战弓兵",
+  "desc": "对方在末地禁止使用床（每放一个+60s）",
+  "cost": 3,
+  "category": "penalty_ban",
+  "target": "opponent",
+  "penalty": 60,
+  "counterLabel": "末地放床次数"
+}
