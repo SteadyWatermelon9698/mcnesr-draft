@@ -1,6 +1,8 @@
 # 选卡引擎设计
 
 > 本文档描述 BP / 选卡引擎（`src/engine/`）的技术路线。引擎只负责逻辑，不碰任何界面。
+>
+> 注：种子类型的参数叫 `seedType` 而不是 `type`，因为 `type` 已经用来表示操作类型了。
 
 ---
 
@@ -13,7 +15,7 @@ const next = apply(state, action);   // 合法则返回新状态，不合法则�
 ```
 
 - **state（状态）**：一个普通的 JS 对象，描述 BP 进行到当前这一刻的全部信息。
-- **action（操作）**：一个普通的 JS 对象，描述某个玩家做了什么，比如 `{ type: "pickCard", player: "A", index: 3 }`。
+- **action（操作）**：一个普通的 JS 对象，描述某个玩家做了什么，比如 `{ type: "pickCard", player: "A", cardId: "melee_archer" }`。
 - **apply**：先检查操作是否合法，合法就算出新状态。**不修改旧状态**，也不读写任何外部东西（网络、DOM、时间）。
 
 再加上一条**操作日志**：
@@ -167,14 +169,14 @@ setup → seedBan → seedPick → draft ──┬──────────
 | 操作 | 参数 | 不合法的情况 |
 |---|---|---|
 | `start` | `{ seed, firstOverride? }` | 不在 `setup` 阶段 |
-| `banSeed` | `{ player, type }` | 不在 `seedBan`；没轮到此人；`type` 不存在或已被禁 |
-| `pickSeed` | `{ player, type }` | 不在 `seedPick`；此人不是先手；`type` 已被禁 |
-| `pickCard` | `{ player, index, params? }` | 见下方 |
+| `banSeed` | `{ player, seedType }` | 不在 `seedBan`；没轮到此人；`type` 不存在或已被禁 |
+| `pickSeed` | `{ player, seedType }` | 不在 `seedPick`；此人不是先手；`type` 已被禁 |
+| `pickCard` | `{ player, cardId, params? }` | 见下方 |
 | `pass` | `{ player }` | 不在 `draft`；没轮到此人 |
 
 `pickCard` 不合法的情况：
 - 不在 `draft`，或者没轮到此人；
-- `index` 超出范围，或者那张牌已被戛然而止禁用；
+- 那张牌不在待选区，或者已被戛然而止禁用；
 - `picksLeft` 为 0；
 - 需要的牌位不够（普通卡 1 个；通晓万物 / std::copy 2 个），且本次轮到不是 `unlimited`；
 - 总费用超过 `points`（通晓万物要算上目标卡的费用）；
@@ -219,7 +221,7 @@ const onPick = {
 戛然而止、通晓万物、std::copy、净化都需要指定目标。有两种做法：
 
 - **A. 两步走**：先选卡，状态进入"等待选择目标"，再发一个选目标的操作。
-- **B. 一步到位**：选卡操作里直接带上目标，例如 `{ type: "pickCard", player: "A", index: 2, params: { target: 5 } }`。
+- **B. 一步到位**：选卡操作里直接带上目标，例如 `{ type: "pickCard", player: "A", cardId: "veto", params: { target: "melee_archer" } }`。
 
 **推荐 B**：一个操作就是一个完整的、不可分割的动作，校验能一次做完，撤销也只撤一步，状态里不需要"等待中"这种中间态。界面层负责在玩家点下卡之后弹出目标选择框，选完再一起发给引擎。
 

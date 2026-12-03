@@ -1,0 +1,10 @@
+{
+  "name": "mcnesr-draft",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "simulate": "node tests/simulate.js"
+  }
+}
