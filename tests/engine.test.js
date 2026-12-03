@@ -22,6 +22,15 @@ test("种子 BP: 先手先禁, 后手再禁, 先手选", () => {
   assert.equal(s.pool.length, 30 - 8);
 });
 
+test("只剩一种种子类型时, 两次禁用后自动决定(BO3 第三局)", () => {
+  let s = newGame({ seedTypes: seeds.slice(0, 3) });
+  s = apply(s, { type: "start", first: "A" });
+  s = apply(s, { type: "banSeed", player: "A", seedType: seeds[0] });
+  s = apply(s, { type: "banSeed", player: "B", seedType: seeds[1] });
+  assert.equal(s.seed.chosen, seeds[2]);
+  assert.equal(s.phase, "draft");
+});
+
 // ---------- 基本选卡 ----------
 
 test("后手先选, 每次轮到最多选 1 张, 双方轮流", () => {

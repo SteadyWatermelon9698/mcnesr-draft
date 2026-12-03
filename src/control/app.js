@@ -3,6 +3,7 @@
 // 结构: session = { init, log }  →  state = replay(初始状态, log)  →  render()
 // - init: 开局设置(随机种子、积分、待选区张数、选手名字)
 // - log:  所有已执行的操作。撤销 = 删掉最后一条再重放
+// - series: BO3 时的系列赛信息(比分、每局记录); BO1 时为 null
 // session 存在 localStorage 里, 刷新页面不会丢; 同时通过 BroadcastChannel 广播, 以后的 OBS 展示页可以直接接收。
 
 import { createInitialState, apply, replay, getLegalActions, EngineError, other } from "../engine/index.js";
@@ -40,7 +41,12 @@ async function loadData() {
 }
 
 function initialState(init) {
-  return createInitialState({ cards: CARDS, seedTypes: SEEDS, rngSeed: init.rngSeed, config: init.config });
+  return createInitialState({
+    cards: CARDS,
+    seedTypes: init.seedTypes ?? SEEDS, // BO3 后几局会去掉已经玩过的种子
+    rngSeed: init.rngSeed,
+    config: init.config,
+  });
 }
 
 function rebuild() {
@@ -91,6 +97,10 @@ function dispatch(action) {
 
 function undo() {
   if (!session?.log.length) return;
+  const sr = session.series;
+  if (sr?.over) return toast("系列赛已结束, 不能撤销");
+  if (sr && sr.game > 1 && session.log.length <= 1) return toast("不能撤销到上一局");
+  if (sr) sr.currentWinner = null;
   session.log.pop();
   // 至少保留 start 之前的状态; 如果撤销到了最开始, 回到准备页
   if (session.log.length === 0) {
@@ -178,7 +188,22 @@ function buildSummary() {
       cancelled: state.players[p].cards.filter((c) => c.cancelled).map((c) => cardName(c.cardId)),
     };
   }
-  return { rngSeed: session.init.rngSeed, seed: state.seed.chosen, first: state.first, players };
+  const sr = session.series;
+  return {
+    ...(sr
+      ? {
+          series: {
+            game: sr.game,
+            wins: sr.wins,
+            history: sr.history.map(({ game, seed, first, winner, times, pointsLeft }) => ({ game, seed, first, winner, times, pointsLeft })),
+          },
+        }
+      : {}),
+    rngSeed: session.init.rngSeed,
+    seed: state.seed.chosen,
+    first: state.first,
+    players,
+  };
 }
 
 // ---------------- 渲染 ----------------
@@ -190,7 +215,9 @@ function render() {
   const legal = getLegalActions(state);
   $app.innerHTML = `
     ${renderTopbar()}
+    ${session.series ? renderScoreboard() : ""}
     ${renderSeeds(legal)}
+    ${state.phase === "done" && session.series ? renderSeries() : ""}
     ${state.phase === "done" ? renderSummary() : ""}
     <div class="board">
       ${renderPlayer("A")}
@@ -218,11 +245,11 @@ function renderSetup() {
       <div class="row"><label>赛制</label>
         <select id="mode">
           <option value="bo1">BO1(每人 3 分, 待选区 8 张)</option>
-          <option value="bo3">BO3 小局(手动填剩余积分, 待选区 10 张)</option>
+          <option value="bo3">BO3(三局共享总积分, 待选区 10 张)</option>
         </select>
       </div>
-      <div class="row bo3 hidden"><label>A 剩余积分</label><input id="ptsA" type="number" value="12" /></div>
-      <div class="row bo3 hidden"><label>B 剩余积分</label><input id="ptsB" type="number" value="12" /></div>
+      <div class="row bo3 hidden"><label>总积分</label><input id="ptsTotal" type="number" value="12" /></div>
+      <div class="hint bo3 hidden">每局结束后自动用剩余积分开始下一局。第一局先手按上面的设置。</div>
       <div class="row"><label>随机种子</label><input id="rngSeed" value="${defaultSeed}" /></div>
       <div class="hint">赛前公布这个种子, 赛后公布操作日志, 任何人都能重放验证。</div>
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px">
@@ -239,19 +266,28 @@ function renderSetup() {
 
   document.getElementById("startBtn").onclick = () => {
     const bo3 = $mode.value === "bo3";
-    const config = bo3
-      ? {
-          startPoints: { A: Number(document.getElementById("ptsA").value), B: Number(document.getElementById("ptsB").value) },
-          displaySize: 10,
-        }
-      : { startPoints: 3, displaySize: 8 };
+    const rngSeed = document.getElementById("rngSeed").value.trim() || defaultSeed;
+    const total = Number(document.getElementById("ptsTotal").value) || 12;
+    const config = bo3 ? { startPoints: total, displaySize: 10 } : { startPoints: 3, displaySize: 8 };
     session = {
       init: {
-        rngSeed: document.getElementById("rngSeed").value.trim() || defaultSeed,
+        rngSeed: bo3 ? `${rngSeed}-g1` : rngSeed,
         config,
         names: { A: document.getElementById("nameA").value.trim(), B: document.getElementById("nameB").value.trim() },
       },
       log: [],
+      series: bo3
+        ? {
+            baseSeed: rngSeed,
+            total,
+            game: 1,
+            wins: { A: 0, B: 0 },
+            history: [],
+            currentWinner: null,
+            currentTimes: { A: "", B: "" },
+            over: false,
+          }
+        : null,
     };
     state = initialState(session.init);
     const first = document.getElementById("first").value;
@@ -290,8 +326,9 @@ function renderTopbar() {
       <span class="phase">${PHASE_LABEL[state.phase]}</span>
       <span class="status">${status}</span>
       <span class="spacer"></span>
+      ${seriesBadge()}
       <span class="rngseed">先手 ${nameOf(state.first)} · 种子 ${esc(session.init.rngSeed)}</span>
-      <button id="undoBtn" title="Ctrl+Z" ${session.log.length ? "" : "disabled"}>撤销</button>
+      <button id="undoBtn" title="Ctrl+Z" ${session.log.length && !session.series?.over ? "" : "disabled"}>撤销</button>
       <button id="exportBtn">导出日志</button>
       <button id="newBtn" class="danger">新的一局</button>
     </div>
@@ -299,28 +336,51 @@ function renderTopbar() {
 }
 
 function renderSeeds(legal) {
-  const banBy = Object.fromEntries(state.seed.bans.map((b) => [b.type, b.player]));
-  const chips = state.seed.types
+  const banned = state.seed.bans;
+  const bannedSet = new Set(banned.map((b) => b.type));
+  const actionByType = Object.fromEntries(
+    legal.filter((a) => a.type === "banSeed" || a.type === "pickSeed").map((a) => [a.seedType, a]),
+  );
+  const verb = state.phase === "seedBan" ? "禁用" : state.phase === "seedPick" ? "选择" : "";
+
+  // 可选的种子: 轮到 BP 时直接做成按钮, 点一下就禁用 / 选择
+  const available = state.seed.types
+    .filter((t) => !bannedSet.has(t))
     .map((t) => {
-      const cls = state.seed.chosen === t ? "chosen" : banBy[t] ? "banned" : "";
-      const who = banBy[t] ? `<span class="who">${banBy[t]} 禁</span>` : state.seed.chosen === t ? `<span class="who">已选</span>` : "";
-      return `<span class="seed ${cls}">${esc(t)}${who}</span>`;
+      if (state.seed.chosen === t) return `<span class="seed chosen">${esc(t)}<span class="who">已选</span></span>`;
+      if (actionByType[t]) {
+        return `<button class="seed seed-btn ${verb === "禁用" ? "ban" : "pick"}" data-seed="${esc(t)}">${esc(t)}</button>`;
+      }
+      return `<span class="seed">${esc(t)}</span>`;
     })
     .join("");
 
-  const seedActions = legal.filter((a) => a.type === "banSeed" || a.type === "pickSeed");
-  const buttons = seedActions
-    .map(
-      (a, i) =>
-        `<button data-seed-action="${i}">${a.type === "banSeed" ? "禁用" : "选择"}「${esc(a.seedType)}」</button>`,
-    )
-    .join("");
+  const bannedChips = banned.length
+    ? banned.map((b) => `<span class="seed banned">${esc(b.type)}<span class="who">${nameOf(b.player)} 禁</span></span>`).join("")
+    : `<span class="empty">还没有</span>`;
+
+  const hint = verb ? `<span class="seed-hint">点击要${verb}的种子</span>` : "";
+  const played = session.series?.history.map((h) => h) ?? [];
+  const playedRow = played.length
+    ? `<div class="seed-row">
+        <h3>前几局已玩过(不能再选)</h3>
+        <div class="seeds">${played
+          .map((h) => `<span class="seed banned">${esc(h.seed)}<span class="who">第 ${h.game} 局</span></span>`)
+          .join("")}</div>
+      </div>`
+    : "";
 
   return `
     <div class="panel">
-      <h2>种子</h2>
-      <div class="seeds">${chips}</div>
-      ${buttons ? `<div class="seed-actions">${buttons}</div>` : ""}
+      <div class="seed-row">
+        <h3>${state.seed.chosen ? "种子" : "可选种子"} ${hint}</h3>
+        <div class="seeds">${available}</div>
+      </div>
+      <div class="seed-row">
+        <h3>已禁用</h3>
+        <div class="seeds">${bannedChips}</div>
+      </div>
+      ${playedRow}
     </div>
   `;
 }
@@ -330,8 +390,12 @@ function renderPlayer(p) {
   const active = state.phase === "draft" && state.draft.turn === p;
   const flags = [];
   const drafting = state.phase === "draft";
+  // 拿过破釜沉舟(包括通晓或复制得到的)就一直显示 ∞
+  const hasAllIn = pl.cards.some((c) => c.cardId === "all_in");
+  const slotCap = hasAllIn ? "∞" : state.config.maxSlots;
   if (drafting && pl.extraNextTurn) flags.push(`<span class="tag warn">下回合 +${pl.extraNextTurn} 张</span>`);
   if (drafting && pl.unlimitedNextTurn) flags.push(`<span class="tag warn">下回合不限张数</span>`);
+  if (active && state.draft.unlimited) flags.push(`<span class="tag warn">本回合不限张数</span>`);
   if (state.reseedBy === p) flags.push(`<span class="tag warn">持有斗转星移</span>`);
   if (state.first === p) flags.push(`<span class="tag">先手</span>`);
 
@@ -353,7 +417,7 @@ function renderPlayer(p) {
       <h2>${nameOf(p)}</h2>
       <div class="stats">
         <span class="stat">积分 <b>${pl.points}</b></span>
-        <span class="stat">牌位 <b>${pl.slotsUsed}</b>/${state.config.maxSlots}</span>
+        <span class="stat">牌位 <b>${pl.slotsUsed}</b>/${slotCap}</span>
       </div>
       ${flags.length ? `<div class="flags">${flags.join("")}</div>` : ""}
       ${owned}
@@ -402,6 +466,173 @@ function renderDisplay(legal) {
   `;
 }
 
+// ---------------- BO3 系列赛 ----------------
+
+function seriesBadge() {
+  const sr = session.series;
+  if (!sr) return "";
+  return `<span class="series-badge">BO3 第 ${sr.game} 局 · ${nameOf("A")} <b>${sr.wins.A} : ${sr.wins.B}</b> ${nameOf("B")}</span>`;
+}
+
+// 这一局开局时的先手(斗转星移可能会改变 state.first, 所以从 start 操作重新算)
+function originalFirst() {
+  return apply(initialState(session.init), session.log[0]).first;
+}
+
+function renderSeries() {
+  const sr = session.series;
+  if (sr.over) {
+    const champ = sr.wins.A > sr.wins.B ? "A" : "B";
+    return `
+      <div class="panel series" style="margin-top:14px">
+        <h2>系列赛结束</h2>
+        <p><b>${nameOf(champ)}</b> 以 ${Math.max(sr.wins.A, sr.wins.B)} : ${Math.min(sr.wins.A, sr.wins.B)} 获胜。剩余积分作废。</p>
+      </div>`;
+  }
+
+  const w = sr.currentWinner;
+  const winnerBtns = ["A", "B"]
+    .map((p) => `<button data-winner="${p}" class="${w === p ? "primary" : ""}">${nameOf(p)} 胜</button>`)
+    .join("");
+
+  let next = "";
+  if (w) {
+    const wins = { ...sr.wins, [w]: sr.wins[w] + 1 };
+    const pts = `下一局积分: ${nameOf("A")} ${state.players.A.points} 分 · ${nameOf("B")} ${state.players.B.points} 分`;
+    if (wins[w] >= 2) {
+      next = `<button id="finishSeries" class="primary">确认, 结束系列赛(${wins.A} : ${wins.B})</button>`;
+    } else if (sr.game === 1) {
+      const nextFirst = other(originalFirst());
+      next = `<p class="muted">${pts}<br>第 2 局交换先手: <b>${nameOf(nextFirst)}</b> 先手</p>
+        <button id="nextGame" data-first="${nextFirst}" class="primary">开始第 2 局</button>`;
+    } else {
+      const loser = other(w);
+      next = `<p class="muted">${pts}<br>第 3 局由第 2 局输家 <b>${nameOf(loser)}</b> 选择是否先手:</p>
+        <button class="primary" data-next-first="${loser}">${nameOf(loser)} 选择先手</button>
+        <button class="primary" data-next-first="${other(loser)}">${nameOf(loser)} 选择后手</button>`;
+    }
+  }
+
+  return `
+    <div class="panel series" style="margin-top:14px">
+      <h2>第 ${sr.game} 局比赛结果</h2>
+      <p class="muted">比赛打完后, 填写成绩(可选)并选择这一局的胜者:</p>
+      <div class="series-actions">
+        ${["A", "B"]
+          .map(
+            (p) =>
+              `<label class="time-input">${nameOf(p)} 成绩 <input data-time="${p}" value="${esc(sr.currentTimes?.[p] ?? "")}" placeholder="如 18:42" /></label>`,
+          )
+          .join("")}
+      </div>
+      <div class="series-actions">${winnerBtns}</div>
+      ${next ? `<div class="series-next">${next}</div>` : ""}
+    </div>`;
+}
+
+function recordGame() {
+  const sr = session.series;
+  sr.history.push({
+    game: sr.game,
+    init: session.init,
+    log: session.log,
+    first: originalFirst(),
+    seed: state.seed.chosen,
+    winner: sr.currentWinner,
+    times: { ...(sr.currentTimes ?? {}) },
+    pointsLeft: { A: state.players.A.points, B: state.players.B.points },
+  });
+  sr.wins[sr.currentWinner] += 1;
+}
+
+function startNextGame(first) {
+  const sr = session.series;
+  recordGame();
+  const prev = sr.history.at(-1);
+  sr.game += 1;
+  sr.currentWinner = null;
+  sr.currentTimes = { A: "", B: "" };
+  const playedSeeds = new Set(sr.history.map((h) => h.seed));
+  session.init = {
+    ...session.init,
+    rngSeed: `${sr.baseSeed}-g${sr.game}`,
+    seedTypes: SEEDS.filter((t) => !playedSeeds.has(t)),
+    config: { startPoints: prev.pointsLeft, displaySize: 10 },
+  };
+  session.log = [];
+  state = initialState(session.init);
+  dispatch({ type: "start", first });
+}
+
+function finishSeries() {
+  recordGame();
+  session.series.over = true;
+  save();
+  render();
+}
+
+function bindSeries() {
+  document.querySelectorAll("[data-time]").forEach((input) => {
+    input.onchange = () => {
+      session.series.currentTimes = { ...session.series.currentTimes, [input.dataset.time]: input.value.trim() };
+      save();
+    };
+  });
+  document.querySelectorAll("[data-winner]").forEach((btn) => {
+    btn.onclick = () => {
+      session.series.currentWinner = btn.dataset.winner;
+      save();
+      render();
+    };
+  });
+  const nextBtn = document.getElementById("nextGame");
+  if (nextBtn) nextBtn.onclick = () => startNextGame(nextBtn.dataset.first);
+  document.querySelectorAll("[data-next-first]").forEach((btn) => {
+    btn.onclick = () => startNextGame(btn.dataset.nextFirst);
+  });
+  const finishBtn = document.getElementById("finishSeries");
+  if (finishBtn) finishBtn.onclick = finishSeries;
+}
+
+// 比分记录表: 已结束的每一局 + 当前这一局
+function renderScoreboard() {
+  const sr = session.series;
+  const fmt = (t) => (t ? esc(t) : "—");
+  const rows = sr.history.map(
+    (h) => `<tr>
+      <td>第 ${h.game} 局</td>
+      <td>${esc(h.seed ?? "—")}</td>
+      <td>${nameOf(h.first)}</td>
+      <td>${fmt(h.times?.A)}</td>
+      <td>${fmt(h.times?.B)}</td>
+      <td class="win">${nameOf(h.winner)}</td>
+      <td>${h.pointsLeft.A} / ${h.pointsLeft.B}</td>
+    </tr>`,
+  );
+  if (!sr.over) {
+    rows.push(`<tr class="current">
+      <td>第 ${sr.game} 局</td>
+      <td>${esc(state.seed.chosen ?? "BP 中")}</td>
+      <td>${nameOf(session.log.length ? originalFirst() : state.first)}</td>
+      <td>${fmt(sr.currentTimes?.A)}</td>
+      <td>${fmt(sr.currentTimes?.B)}</td>
+      <td>${sr.currentWinner ? nameOf(sr.currentWinner) : "进行中"}</td>
+      <td>${state.players.A.points} / ${state.players.B.points}</td>
+    </tr>`);
+  }
+  return `
+    <div class="panel scoreboard">
+      <div class="score-head">
+        <h2>BO3 比分</h2>
+        <span class="big-score">${nameOf("A")} <b>${sr.wins.A}</b> : <b>${sr.wins.B}</b> ${nameOf("B")}</span>
+      </div>
+      <table>
+        <thead><tr><th>局</th><th>种子</th><th>先手</th><th>${nameOf("A")} 成绩</th><th>${nameOf("B")} 成绩</th><th>胜者</th><th>剩余积分 A / B</th></tr></thead>
+        <tbody>${rows.join("")}</tbody>
+      </table>
+    </div>`;
+}
+
 function renderSummary() {
   const summary = buildSummary();
   return `
@@ -420,14 +651,15 @@ function renderSummary() {
 // ---------------- 交互 ----------------
 
 function bindBoard(legal) {
+  if (session.series) bindSeries();
   document.getElementById("undoBtn").onclick = undo;
   document.getElementById("newBtn").onclick = newGame;
   document.getElementById("exportBtn").onclick = () =>
     downloadJSON(`mcnesr-log-${session.init.rngSeed}.json`, session);
 
   const seedActions = legal.filter((a) => a.type === "banSeed" || a.type === "pickSeed");
-  document.querySelectorAll("[data-seed-action]").forEach((btn) => {
-    btn.onclick = () => dispatch(seedActions[Number(btn.dataset.seedAction)]);
+  document.querySelectorAll("[data-seed]").forEach((btn) => {
+    btn.onclick = () => dispatch(seedActions.find((a) => a.seedType === btn.dataset.seed));
   });
 
   const passBtn = document.getElementById("passBtn");

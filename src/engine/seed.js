@@ -22,7 +22,12 @@ export function banSeed(st, { player, seedType: type }) {
   if (st.seed.bans.some((b) => b.type === type)) fail("这个种子类型已经被禁了");
 
   st.seed.bans.push({ player, type });
-  if (st.seed.bans.length === 2) st.phase = "seedPick";
+  if (st.seed.bans.length === 2) {
+    const remaining = st.seed.types.filter((t) => !st.seed.bans.some((b) => b.type === t));
+    // 只剩一种时直接决定(比如 BO3 第三局: 3 种减去 2 次禁用)
+    if (remaining.length === 1) chooseSeed(st, remaining[0]);
+    else st.phase = "seedPick";
+  }
 }
 
 export function pickSeed(st, { player, seedType: type }) {
@@ -32,6 +37,11 @@ export function pickSeed(st, { player, seedType: type }) {
   if (!st.seed.types.includes(type)) fail(`未知种子类型: ${type}`);
   if (st.seed.bans.some((b) => b.type === type)) fail("这个种子类型已经被禁了");
 
+  chooseSeed(st, type);
+}
+
+// 确定种子类型, 并进入下一阶段
+function chooseSeed(st, type) {
   st.seed.chosen = type;
 
   if (st.reseeding) {
