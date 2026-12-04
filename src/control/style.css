@@ -274,3 +274,15 @@ details.pool ul { columns: 3; margin: 8px 0 0; padding-left: 18px; font-size: 13
 }
 .card.picked-A .picked-mark { background: #4da3ff; }
 .card.picked-B .picked-mark { background: #ff9f43; }
+
+.reveal-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  border-color: var(--warn);
+  background: rgba(240, 180, 76, 0.08);
+}
+.reveal-bar b { color: var(--warn); margin-left: 4px; }
+.reveal-bar span { flex: 1; }

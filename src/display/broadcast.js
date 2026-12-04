@@ -7,6 +7,11 @@ const $stage = document.getElementById("stage");
 fitStage($stage);
 const placeholder = params.get("placeholder") === "1";
 
+// 选手画面框默认 944x531(16:9, 左右并排时能放下的最大尺寸)。
+// 想要更大的框, 可以用 ?camh=600 之类把框加高, 再在 OBS 里把游戏画面左右裁掉一点。
+const camH = Math.min(860, Math.max(360, Number(params.get("camh")) || 531));
+$stage.style.setProperty("--cam-h", `${camH}px`);
+
 function effectRow(e) {
   const cat = CATEGORY[e.card.category];
   const key = keyLine(e.card);

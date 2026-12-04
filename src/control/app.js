@@ -55,6 +55,10 @@ function rebuild() {
 }
 
 function save() {
+  // 回到种子 BP(比如撤销)时, 下次选完种子仍然先停在种子结果画面
+  if (session && state && ["setup", "seedBan", "seedPick"].includes(state.phase) && !state.reseeding) {
+    session.draftShown = false;
+  }
   try {
     if (session) localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
     else localStorage.removeItem(STORAGE_KEY);
@@ -80,6 +84,7 @@ function snapshot() {
     title: session.init.title || "网易速通趣味赛",
     names: session.init.names ?? {},
     scene: session.scene ?? "auto",
+    draftShown: Boolean(session.draftShown),
     allSeeds: SEEDS,
     series: sr
       ? { game: sr.game, wins: sr.wins, over: sr.over, history: sr.history.map((h) => ({ game: h.game, seed: h.seed, winner: h.winner })) }
@@ -100,6 +105,23 @@ function setScene(scene) {
   session.scene = scene;
   save();
   render();
+}
+
+function showDraft() {
+  session.draftShown = true;
+  save();
+  render();
+}
+
+// 选完种子后的提示条: 大屏还停在种子结果, 点按钮再切到选卡
+function renderRevealBar() {
+  if ((session.scene ?? "auto") !== "auto" || session.draftShown) return "";
+  if (!["draft", "done"].includes(state.phase)) return "";
+  return `
+    <div class="panel reveal-bar">
+      <span>本局种子已确定:<b>${esc(state.seed.chosen ?? "")}</b>。大屏正在展示种子结果。</span>
+      <button id="revealBtn" class="primary">切到选卡 BP 画面 (Enter)</button>
+    </div>`;
 }
 
 function restore() {
@@ -269,6 +291,7 @@ function render() {
   const legal = getLegalActions(state);
   $app.innerHTML = `
     ${renderTopbar()}
+    ${renderRevealBar()}
     ${session.series ? renderScoreboard() : ""}
     ${renderSeeds(legal)}
     ${state.phase === "done" && session.series ? renderSeries() : ""}
@@ -632,6 +655,7 @@ function startNextGame(first) {
   sr.game += 1;
   sr.currentWinner = null;
   sr.currentTimes = { A: "", B: "" };
+  session.draftShown = false;
   const playedSeeds = new Set(sr.history.map((h) => h.seed));
   session.init = {
     ...session.init,
@@ -731,6 +755,8 @@ function renderSummary() {
 // ---------------- 交互 ----------------
 
 function bindBoard(legal) {
+  const revealBtn = document.getElementById("revealBtn");
+  if (revealBtn) revealBtn.onclick = showDraft;
   document.querySelectorAll("[data-scene]").forEach((btn) => {
     btn.onclick = () => setScene(btn.dataset.scene);
   });
@@ -838,6 +864,9 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && modalConfirm) {
     e.preventDefault();
     modalConfirm();
+  } else if (e.key === "Enter" && document.getElementById("revealBtn") && !e.target.closest?.("input")) {
+    e.preventDefault();
+    showDraft();
   }
 });
 

@@ -71,10 +71,22 @@ export function slotCap(state, p) {
   return active ? "∞" : state.config.maxSlots;
 }
 
-// 把 1920x1080 的舞台等比缩放到窗口大小(OBS 里设成 1920x1080 就是原尺寸)
+// 把 1920x1080 的舞台缩放到窗口大小(OBS 里设成 1920x1080 就是原尺寸)。
+// 默认等比缩放并居中; 网址加 ?fit=stretch 则拉伸铺满整个窗口(比例不对时文字会变形)。
 export function fitStage(stage) {
+  const stretch = new URLSearchParams(location.search).get("fit") === "stretch";
   const fit = () => {
-    const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    if (stretch) {
+      stage.style.left = "0px";
+      stage.style.top = "0px";
+      stage.style.transform = `scale(${W / 1920}, ${H / 1080})`;
+      return;
+    }
+    const s = Math.min(W / 1920, H / 1080);
+    stage.style.left = `${(W - 1920 * s) / 2}px`;
+    stage.style.top = `${(H - 1080 * s) / 2}px`;
     stage.style.transform = `scale(${s})`;
   };
   window.addEventListener("resize", fit);

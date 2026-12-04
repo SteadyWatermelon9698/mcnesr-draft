@@ -30,8 +30,10 @@ const who = (snap, p) => `<span class="${p}">${esc(playerName(snap, p))}</span>`
 function chooseView(snap) {
   if (fixedView === "seed" || fixedView === "draft") return fixedView;
   if (snap.scene === "seed" || snap.scene === "draft") return snap.scene;
-  // 自动: 按阶段决定
-  return ["setup", "seedBan", "seedPick"].includes(snap.state.phase) ? "seed" : "draft";
+  // 自动: 种子 BP 阶段显示种子; 选完种子后先停在种子画面展示结果,
+  // 等导播在控制面板点"切到选卡 BP"(draftShown)再切换
+  if (["setup", "seedBan", "seedPick"].includes(snap.state.phase)) return "seed";
+  return snap.draftShown === false ? "seed" : "draft";
 }
 
 function render(snap) {
