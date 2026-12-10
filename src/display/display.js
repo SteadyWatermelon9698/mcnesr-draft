@@ -526,6 +526,8 @@ async function dealTo(deck, indices) {
 
 // ---------------- 牌叠瞬移消失 ----------------
 
+// 粒子数量倍率: 觉得卡就调小, 想更多就调大
+const PARTICLES = 2;
 const VOID = ["#cc66ff", "#a43cf0", "#e9a8ff", "#7a2bd1", "#f2c6ff"];
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -598,7 +600,8 @@ async function teleportAway(deck) {
   const st = (dx, dy, sx, sy, o) => ({ dx, dy, sx, sy, o });
 
   // 聚气: 两波粒子吸进来, 牌叠越抖越厉害
-  const ch = Promise.all([charge(DECK.x, DECK.y, 90, 300, 600), charge(DECK.x, DECK.y, 70, 220, 500)]);
+  const P = (n) => Math.round(n * PARTICLES);
+  const ch = Promise.all([charge(DECK.x, DECK.y, P(90), 320, 600), charge(DECK.x, DECK.y, P(70), 230, 500), charge(DECK.x, DECK.y, P(40), 400, 650)]);
   let prev = st(0, 0, 1, 1, 1);
   for (let i = 0; i < 9; i++) {
     const a = 2 + i * 0.9;
@@ -610,7 +613,7 @@ async function teleportAway(deck) {
   await ch;
 
   // 原地压成竖线消失, 炸开一大团紫光, 剩下的粒子慢慢往上飘
-  const boom = Promise.all([burst(DECK.x, DECK.y, 160, 260), rising(DECK.x, DECK.y, 70)]);
+  const boom = Promise.all([burst(DECK.x, DECK.y, P(160), 300), burst(DECK.x, DECK.y, P(50), 140), rising(DECK.x, DECK.y, P(80))]);
   await moveDeck(deck, st(0, 0, 1, 1, 1), st(0, 0, 0.03, 1.35, 0), 150, "ease-in");
   await sleep(350); // 粒子还在飘, 不用等它们飘完就可以翻牌
   return boom;
