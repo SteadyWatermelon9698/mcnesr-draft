@@ -21,6 +21,17 @@ fitStage($stage);
 if (params.get("bg") === "transparent") document.body.classList.add("transparent");
 
 const fixedView = params.get("view"); // seed / draft / null(自动)
+
+// 种子预览图配置(data/seed-art.json): 种子名 → { file, focus }
+let seedArt = {};
+fetch("../../data/seed-art.json")
+  .then((r) => (r.ok ? r.json() : {}))
+  .then((art) => {
+    seedArt = art;
+    if (lastSnap) render(lastSnap);
+  })
+  .catch(() => {});
+let lastSnap = null;
 let prevPicked = new Set(); // 用来给"刚被选走"的牌加动画
 let seenOnce = false; // 第一次渲染时不播放动画(比如刷新页面)
 
@@ -37,6 +48,7 @@ function chooseView(snap) {
 }
 
 function render(snap) {
+  lastSnap = snap;
   const view = chooseView(snap);
   $stage.innerHTML = view === "seed" ? renderSeedView(snap) : renderDraftView(snap);
 }
@@ -110,6 +122,15 @@ function seedLines(name) {
     .join(`<div class="plus">+</div>`);
 }
 
+// 种子框的背景图层。同时写 .jpg 和 .png 两个地址: 哪个存在就显示哪个(都存在时 jpg 在上面)
+function seedBg(name) {
+  const art = seedArt[name];
+  if (!art?.file) return "";
+  const base = `../../assets/seeds/${encodeURIComponent(art.file)}`;
+  const style = `background-image:url('${base}.jpg'),url('${base}.png');background-position:${esc(art.focus ?? "50% 50%")}`;
+  return `<div class="seed-bg" style="${style}"></div><div class="seed-shade"></div>`;
+}
+
 function renderSeedView(snap) {
   const st = snap.state;
   const all = snap.allSeeds?.length ? snap.allSeeds : st.seed.types;
@@ -119,16 +140,16 @@ function renderSeedView(snap) {
   const tiles = all
     .map((t) => {
       if (!st.seed.types.includes(t) && playedIn[t]) {
-        return `<div class="seed-tile played">${seedLines(t)}<span class="badge">第 ${playedIn[t]} 局已用</span></div>`;
+        return `<div class="seed-tile played">${seedBg(t)}${seedLines(t)}<span class="badge">第 ${playedIn[t]} 局已用</span></div>`;
       }
       if (!st.seed.types.includes(t)) return "";
       if (st.seed.chosen === t) {
-        return `<div class="seed-tile chosen">${seedLines(t)}<span class="badge">本局种子</span></div>`;
+        return `<div class="seed-tile chosen">${seedBg(t)}${seedLines(t)}<span class="badge">本局种子</span></div>`;
       }
       if (banBy[t]) {
-        return `<div class="seed-tile banned"><div class="cross"></div>${seedLines(t)}<span class="badge ${banBy[t]}">${esc(playerName(snap, banBy[t]))} 禁用</span></div>`;
+        return `<div class="seed-tile banned">${seedBg(t)}<div class="cross"></div>${seedLines(t)}<span class="badge ${banBy[t]}">${esc(playerName(snap, banBy[t]))} 禁用</span></div>`;
       }
-      return `<div class="seed-tile">${seedLines(t)}</div>`;
+      return `<div class="seed-tile">${seedBg(t)}${seedLines(t)}</div>`;
     })
     .join("");
 
