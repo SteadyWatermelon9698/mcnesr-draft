@@ -2,6 +2,7 @@
 
 import { subscribe } from "../shared/live.js";
 import { CATEGORY, ROLE, PLAYER_COLOR, esc, playerName, keyLine, effectsOn, fitStage, params } from "../shared/view.js";
+import { EVENT_NAME, wordmarkHTML } from "../shared/brand.js";
 
 const $stage = document.getElementById("stage");
 fitStage($stage);
@@ -54,7 +55,7 @@ function panel(snap, p) {
 
 function render(snap) {
   const st = snap.state;
-  const title = params.get("title") || snap.title || "网易速通趣味赛";
+  const title = params.get("title") || snap.title || EVENT_NAME;
   const sr = snap.series;
   const score = sr
     ? `<span class="bc-score">BO3 第 ${sr.game} 局 <b class="A">${sr.wins.A}</b>:<b class="B">${sr.wins.B}</b></span>`
@@ -63,7 +64,7 @@ function render(snap) {
 
   $stage.innerHTML = `
     <div class="bc-top">
-      <span class="bc-title">${esc(title)}</span>
+      ${wordmarkHTML(esc(title), "")}
       ${score}
       ${seed}
     </div>

@@ -81,7 +81,7 @@ function snapshot() {
   const sr = session.series;
   return {
     v: 1,
-    title: session.init.title || "网易速通趣味赛",
+    title: session.init.title || "末地尖塔杯",
     names: session.init.names ?? {},
     scene: session.scene ?? "auto",
     draftShown: Boolean(session.draftShown),
@@ -310,7 +310,7 @@ function renderSetup() {
   $app.innerHTML = `
     <div class="setup panel">
       <h1>新的一局</h1>
-      <div class="row"><label>比赛名称</label><input id="title" value="网易速通趣味赛" /></div>
+      <div class="row"><label>比赛名称</label><input id="title" value="末地尖塔杯" /></div>
       <div class="row"><label>选手 A</label><input id="nameA" placeholder="名字(可选)" /></div>
       <div class="row"><label>选手 B</label><input id="nameB" placeholder="名字(可选)" /></div>
       <div class="row"><label>先手</label>
@@ -415,7 +415,7 @@ function renderTopbar() {
   `;
 }
 
-// 大屏画面切换: 自动 / 种子 BP / 选卡 BP
+// 大屏画面切换: 自动 / 标题 / 种子 BP / 选卡 BP
 function renderSceneBar() {
   const scene = session.scene ?? "auto";
   const btn = (value, label) =>
@@ -424,6 +424,7 @@ function renderSceneBar() {
     <div class="scenebar">
       <span class="muted">大屏画面</span>
       ${btn("auto", "自动")}
+      ${btn("title", "标题")}
       ${btn("seed", "种子 BP")}
       ${btn("draft", "选卡 BP")}
       <span class="spacer"></span>

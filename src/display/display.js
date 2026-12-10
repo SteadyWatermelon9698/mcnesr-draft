@@ -15,6 +15,7 @@ import {
   params,
   other,
 } from "../shared/view.js";
+import { EVENT_NAME, EVENT_SLOGAN, emblemSVG, wordmarkHTML } from "../shared/brand.js";
 
 const $stage = document.getElementById("stage");
 // 舞台分两层: content 每次快照都重画; fx 放翻牌动画, 不会被重画打断
@@ -24,7 +25,7 @@ const $fx = document.getElementById("fx");
 fitStage($stage);
 if (params.get("bg") === "transparent") document.body.classList.add("transparent");
 
-const fixedView = params.get("view"); // seed / draft / null(自动)
+const fixedView = params.get("view"); // title / seed / draft / null(自动)
 
 // 种子预览图配置(data/seed-art.json): 种子名 → { file, focus }
 let seedArt = {};
@@ -47,6 +48,7 @@ let fxBusy = false;
 let flipping = null; // 正在翻面展示的卡 { index }
 const hiddenSlots = new Set(); // 动画结束前先藏起来的牌桌位置
 let lastView = null;
+let lastStage = null; // 不管 ?view= 固定成什么, 比赛流程本身处在哪个画面
 let prevState = null;
 let pendingGhosts = null; // 等牌桌画出来后, 给 Shuffle 前的旧牌拍一张"残影"
 let seenOnce = false; // 第一次渲染时不播放动画(比如刷新页面)
@@ -54,9 +56,9 @@ let seenOnce = false; // 第一次渲染时不播放动画(比如刷新页面)
 // 名字 + 颜色, 用在大字状态里
 const who = (snap, p) => `<span class="${p}">${esc(playerName(snap, p))}</span>`;
 
-function chooseView(snap) {
-  if (fixedView === "seed" || fixedView === "draft") return fixedView;
-  if (snap.scene === "seed" || snap.scene === "draft") return snap.scene;
+function chooseView(snap, ignoreFixed = false) {
+  if (!ignoreFixed && ["title", "seed", "draft"].includes(fixedView)) return fixedView;
+  if (["title", "seed", "draft"].includes(snap.scene)) return snap.scene;
   // 自动: 种子 BP 阶段显示种子; 选完种子后先停在种子画面展示结果,
   // 等导播在控制面板点"切到选卡 BP"(draftShown)再切换
   if (["setup", "seedBan", "seedPick"].includes(snap.state.phase)) return "seed";
@@ -67,7 +69,7 @@ function render(snap) {
   lastSnap = snap;
   const view = chooseView(snap);
   detectEvents(snap, view);
-  $content.innerHTML = view === "seed" ? renderSeedView(snap) : renderDraftView(snap);
+  $content.innerHTML = view === "title" ? renderTitleView(snap) : view === "seed" ? renderSeedView(snap) : renderDraftView(snap);
   if (view === "draft") {
     if (pendingGhosts) createGhosts(pendingGhosts);
     runQueue();
@@ -76,12 +78,27 @@ function render(snap) {
   lastView = view;
 }
 
+// ---------------- 标题画面 ----------------
+
+// 开场 / 局间: 大标题 + 对阵 + 比分
+function renderTitleView(snap) {
+  const sr = snap.series;
+  const meta = sr
+    ? `<div class="meta">BO3 第 ${sr.game} 局 <b class="A" style="color:var(--a)">${sr.wins.A}</b>:<b class="B" style="color:var(--b)">${sr.wins.B}</b></div>`
+    : "";
+  return `<div class="title-view">
+    ${wordmarkHTML(esc(snap.title || EVENT_NAME), EVENT_SLOGAN)}
+    <div class="versus">${who(snap, "A")}<span class="vs">VS</span>${who(snap, "B")}</div>
+    ${meta}
+  </div>`;
+}
+
 // ---------------- 顶栏 ----------------
 
 // 顶部小字: 比赛名称 · BO3 比分 · 额外信息
 function titleLine(snap, extra = "") {
   const sr = snap.series;
-  const parts = [esc(snap.title ?? "")];
+  const parts = [wordmarkHTML(esc(snap.title || EVENT_NAME), "")];
   if (sr) parts.push(`BO3 第 ${sr.game} 局 <b class="A">${sr.wins.A}</b> : <b class="B">${sr.wins.B}</b>`);
   if (extra) parts.push(extra);
   return `<div class="title">${parts.filter(Boolean).join(" · ")}</div>`;
@@ -235,8 +252,13 @@ function detectEvents(snap, view) {
   }
 
   // 3. 刚切到选卡画面、还没人选过卡 → 洗牌并发牌
+  // 用流程上的画面来判断, 这样 OBS 里用 ?view=draft 固定画面时也能触发;
+  // OBS 勾了"不可见时关闭源"的话, 切到场景时页面是新加载的, 刚切过来几秒内也算
   const fresh = st.phase === "draft" && st.display.every((e) => !e.pickedBy && !e.vetoed);
-  if (lastView && lastView !== "draft" && view === "draft" && fresh) {
+  const stage = chooseView(snap, true);
+  const justSwitched = lastStage ? lastStage !== "draft" : Date.now() - (snap.updatedAt || 0) < 5000;
+  lastStage = stage;
+  if (view === "draft" && stage === "draft" && fresh && justSwitched) {
     fxQueue.length = 0;
     fxQueue.push({ type: "deal" });
     st.display.forEach((_, i) => hiddenSlots.add(i));
@@ -369,7 +391,7 @@ function slotRect(index) {
 }
 
 function cardBackHTML() {
-  return `<div class="card-back"><div class="cb-inner"><span class="cb-mark">灵活</span><span class="cb-mark">速通杯</span></div></div>`;
+  return `<div class="card-back"><div class="cb-inner">${emblemSVG()}<span class="cb-mark">${esc(lastSnap?.title || EVENT_NAME)}</span></div></div>`;
 }
 
 function boardCols() {
