@@ -2,7 +2,7 @@
   "村庄+岩浆湖": {
     "file": "village-lava",
     "focus": "50% 50%",
-    "scale": 1
+    "scale": 0.8
   },
   "埋藏的宝藏+岩浆湖": {
     "file": "treasure-lava",
@@ -22,6 +22,6 @@
   "埋藏的宝藏+要塞": {
     "file": "treasure-stronghold",
     "focus": "50% 50%",
-    "scale": 1
+    "scale": 0.8
   }
 }
