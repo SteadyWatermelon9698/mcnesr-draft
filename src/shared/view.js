@@ -30,8 +30,9 @@ export function targetLabel(card) {
   return card.target === "self" ? "自己" : "对方";
 }
 
-// 罚时类卡的关键数字, 比如 "+60s / 次"; 没有就返回 ""
+// 卡面上放大的关键数字, 比如 "+60s / 次"; 优先用 cards.json 里的 key 字段, 没有就返回 ""
 export function keyLine(card) {
+  if ("key" in card) return card.key ?? "";
   if (card.category === "penalty_ban" && card.penalty) return `+${card.penalty}s / 次`;
   if (card.id === "death_tax") return "+60s / 次死亡";
   if (card.id === "piglin_bounty") return "−10s / 只";
@@ -76,8 +77,9 @@ export function slotCap(state, p) {
 export function fitStage(stage) {
   const stretch = new URLSearchParams(location.search).get("fit") === "stretch";
   const fit = () => {
-    const W = window.innerWidth;
-    const H = window.innerHeight;
+    // OBS 的浏览器源在刚加载时, 窗口尺寸可能暂时是 0; 这时按原尺寸 1920x1080 显示, 避免缩放成 0 看不见
+    const W = window.innerWidth || 1920;
+    const H = window.innerHeight || 1080;
     if (stretch) {
       stage.style.left = "0px";
       stage.style.top = "0px";
@@ -90,6 +92,8 @@ export function fitStage(stage) {
     stage.style.transform = `scale(${s})`;
   };
   window.addEventListener("resize", fit);
+  window.addEventListener("load", fit);
+  setTimeout(fit, 500);
   fit();
 }
 

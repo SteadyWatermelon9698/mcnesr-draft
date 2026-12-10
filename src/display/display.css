@@ -139,76 +139,92 @@ body.transparent { background: transparent; }
 
 .card {
   position: relative;
-  background: var(--panel);
-  border: 3px solid var(--line);
-  border-top: 10px solid var(--cat);
-  border-radius: 16px;
-  padding: 18px 20px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
   overflow: hidden;
-  transition: opacity 0.3s, transform 0.3s;
+  border-radius: 14px;
+  background: #171920;
+  /* 双层边框: 外层类别色, 内层一圈细亮线 */
+  border: 3px solid var(--cat-line);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.3s, transform 0.3s, filter 0.3s;
 }
-.card .top { display: flex; align-items: center; gap: 10px; }
+
+/* 卡头: 类别色淡底, 费用 + 卡名 + 标签 */
+.card-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--cat-bg);
+  border-bottom: 2px solid var(--cat-line);
+}
 .card .cost {
-  width: 62px;
-  height: 62px;
+  width: 56px;
+  height: 56px;
   flex: none;
-  border-radius: 12px;
-  background: var(--text);
+  border-radius: 10px;
+  background: #f2f3f5;
   color: #0e0f13;
   display: grid;
   place-items: center;
-  font-size: 32px;
+  font-size: 30px;
   font-weight: 900;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.18);
 }
 .card .cost.neg { color: #158a4a; }
-.card .tags { display: flex; flex-direction: column; gap: 6px; }
-.card .tag { font-size: 17px; font-weight: 800; padding: 1px 9px; border-radius: 6px; width: fit-content; }
+.card .head-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.card .name { font-size: 30px; font-weight: 900; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.card .tag { font-size: 15px; font-weight: 800; padding: 1px 8px; border-radius: 5px; }
 .card .tag.cat { background: var(--cat); color: #0e0f13; }
 .card .tag.opp { background: #c53030; color: #fff; }
 .card .tag.self { background: #1f8a4c; color: #fff; }
-.card .num { margin-left: auto; align-self: flex-start; font-size: 18px; color: var(--muted); }
-.card .name { font-size: 36px; font-weight: 900; line-height: 1.15; }
-.card .key { font-size: 30px; font-weight: 900; color: var(--cat); }
-.card .desc { font-size: 21px; line-height: 1.45; color: #d9dce3; }
+.card .num { font-size: 15px; color: var(--muted); }
 
-/* 被戛然而止禁用 */
-.card.vetoed { opacity: 0.45; }
-.card.vetoed .stamp {
+/* 卡身: 关键数字 + 完整描述 */
+.card-body { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 14px 18px 16px; overflow: hidden; }
+.card .key { position: relative; font-size: 36px; font-weight: 900; color: var(--cat); line-height: 1.1; }
+.card .short { position: relative; font-weight: 800; line-height: 1.35; color: #f2f3f5; }
+/* 卡身右下角的类别水印, 当作装饰 */
+.card-body::after {
+  content: attr(data-cat);
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%) rotate(-12deg);
-  font-size: 46px;
+  right: -6px;
+  bottom: -18px;
+  font-size: 96px;
   font-weight: 900;
-  color: var(--bad);
-  border: 6px solid var(--bad);
-  border-radius: 12px;
-  padding: 4px 22px;
-  background: rgba(14, 15, 19, 0.85);
-  white-space: nowrap;
+  color: var(--cat);
+  opacity: 0.08;
+  pointer-events: none;
 }
+.card .desc { line-height: 1.5; color: #e6e8ec; }
+.card .desc .hl { color: var(--cat); font-weight: 900; }
 
-/* 已被选走 */
-.card.picked { border-color: var(--pc); border-top-color: var(--cat); }
-.card.picked > *:not(.picked-banner) { opacity: 0.55; }
-.card .picked-banner {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 12px 16px;
-  background: var(--pc);
-  color: #0e0f13;
-  font-size: 30px;
+/* 状态条(卡片最上方) */
+.card .status {
+  padding: 4px 12px;
+  font-size: 20px;
   font-weight: 900;
   text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.card.fresh .picked-banner { animation: slide-up 0.45s ease-out; }
+.card .picked-tag { background: var(--pc); color: #0e0f13; }
+.card .vetoed-tag { background: var(--bad); color: #fff; }
+
+/* 已被选走: 边框换成选手颜色, 文字保持清楚, 只稍微暗一点 */
+.card.picked { border-color: var(--pc); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 0 0 2px var(--pc); }
+.card.picked .card-body { opacity: 0.8; }
+
+/* 被戛然而止禁用: 变灰, 但描述依然能看 */
+.card.vetoed { filter: grayscale(0.85); opacity: 0.6; }
+
 .card.fresh { animation: pop 0.45s ease-out; }
-@keyframes slide-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.card.fresh .status { animation: drop-in 0.45s ease-out; }
+@keyframes drop-in { from { transform: translateY(-100%); } to { transform: translateY(0); } }
 @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.04); } 100% { transform: scale(1); } }
 
 /* ---------- 种子 BP ---------- */
@@ -412,3 +428,53 @@ body.transparent { background: transparent; }
 .seed-tile.played .seed-bg, .seed-tile.played .seed-blur { filter: grayscale(1) brightness(0.3); }
 .seed-tile.banned .seed-blur, .seed-tile.played .seed-blur { filter: grayscale(1) brightness(0.3) blur(16px); }
 .seed-tile.chosen .seed-shade { background: linear-gradient(to bottom, rgba(10, 11, 15, 0.05) 0%, rgba(10, 11, 15, 0.3) 50%, rgba(10, 11, 15, 0.8) 100%); }
+
+/* ---------- 选中后: 放大到中央并翻面 ---------- */
+#content, #fx { position: absolute; inset: 0; }
+#fx { pointer-events: none; z-index: 10; }
+.fx-dim { position: absolute; inset: 0; background: rgba(5, 6, 9, 0.7); opacity: 0; }
+.flip { position: absolute; perspective: 1800px; transform-origin: center center; }
+.flip-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
+.flip .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.flip .face .card { width: 100%; height: 100%; box-sizing: border-box; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
+.flip .face.back { transform: rotateY(180deg); }
+.card.flying { visibility: hidden; }
+
+/* 背面: 完整信息 */
+.back-card {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #15171d;
+  border: 3px solid var(--pc);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.back-card .status { padding: 3px 10px; font-size: 16px; font-weight: 900; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.back-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--cat) 16%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--cat) 55%, transparent);
+}
+.back-card .cost {
+  width: 46px; height: 46px; flex: none; border-radius: 9px; background: #f2f3f5; color: #0e0f13;
+  display: grid; place-items: center; font-size: 26px; font-weight: 900;
+}
+.back-card .cost.neg { color: #158a4a; }
+.back-card .head-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.back-card .name { font-size: 24px; font-weight: 900; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.back-card .tags { display: flex; gap: 5px; }
+.back-card .tag { font-size: 12px; font-weight: 800; padding: 1px 6px; border-radius: 4px; }
+.back-card .tag.cat { background: var(--cat); color: #0e0f13; }
+.back-card .tag.opp { background: #c53030; color: #fff; }
+.back-card .tag.self { background: #1f8a4c; color: #fff; }
+.back-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 10px 14px 12px; }
+.back-key { font-size: 24px; font-weight: 900; color: var(--cat); }
+.back-desc { line-height: 1.5; color: #eef0f3; }
+.back-desc .hl { color: var(--cat); font-weight: 900; }

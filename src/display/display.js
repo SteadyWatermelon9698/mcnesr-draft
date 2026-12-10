@@ -17,6 +17,10 @@ import {
 } from "../shared/view.js";
 
 const $stage = document.getElementById("stage");
+// 舞台分两层: content 每次快照都重画; fx 放翻牌动画, 不会被重画打断
+$stage.innerHTML = `<div id="content"><div class="waiting">等待控制面板……</div></div><div id="fx"></div>`;
+const $content = document.getElementById("content");
+const $fx = document.getElementById("fx");
 fitStage($stage);
 if (params.get("bg") === "transparent") document.body.classList.add("transparent");
 
@@ -33,6 +37,9 @@ fetch("../../data/seed-art.json")
   .catch(() => {});
 let lastSnap = null;
 let prevPicked = new Set(); // 用来给"刚被选走"的牌加动画
+let prevUids = null; // 上一次看到的所有卡实例, 用来发现"刚选到的卡"
+const flipQueue = []; // 等待翻牌展示的卡 [{ player, cardId, via }]
+let flipping = null; // 正在展示的卡 { player, cardId, index }
 let seenOnce = false; // 第一次渲染时不播放动画(比如刷新页面)
 
 // 名字 + 颜色, 用在大字状态里
@@ -49,8 +56,10 @@ function chooseView(snap) {
 
 function render(snap) {
   lastSnap = snap;
+  detectNewPicks(snap);
   const view = chooseView(snap);
-  $stage.innerHTML = view === "seed" ? renderSeedView(snap) : renderDraftView(snap);
+  $content.innerHTML = view === "seed" ? renderSeedView(snap) : renderDraftView(snap);
+  if (view === "draft") runFlipQueue(snap);
 }
 
 // ---------------- 顶栏 ----------------
@@ -183,38 +192,166 @@ function renderSeedView(snap) {
 
 // ---------------- 选卡 BP ----------------
 
-function descSize(desc) {
-  const n = desc.length;
-  if (n > 110) return 16;
-  if (n > 70) return 18;
-  return 21;
+// ---------------- 选中后: 放大到中央并翻面 ----------------
+
+// 找出这次快照里新出现的卡实例(直接选的、通晓万物拿的、std::copy 复制的都算), 放进翻牌队列
+function detectNewPicks(snap) {
+  const all = ["A", "B"].flatMap((p) => snap.state.players[p].cards.map((c) => ({ p, c })));
+  if (prevUids) {
+    for (const x of all) {
+      if (!prevUids.has(x.c.uid)) flipQueue.push({ player: x.p, cardId: x.c.cardId, via: x.c.via });
+    }
+  }
+  prevUids = new Set(all.map((x) => x.c.uid));
 }
 
-function renderCard(snap, entry, index, fresh) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const HOLD_MS = 5000; // 翻到背面后停留的时间
+
+// 背面: 完整信息
+function renderBack(snap, card, player, w, verb = "选择") {
+  const cat = CATEGORY[card.category];
+  const key = keyLine(card);
+  const n = card.desc.length;
+  const size = n > 110 ? (w < 400 ? 15 : 16) : n > 60 ? (w < 400 ? 18 : 19) : w < 400 ? 22 : 24;
+  return `
+    <div class="back-card" style="--cat:${cat.color};--pc:${PLAYER_COLOR[player]}">
+      <div class="status picked-tag">${esc(playerName(snap, player))} ${verb}</div>
+      <div class="back-head">
+        <div class="cost ${card.cost < 0 ? "neg" : ""}">${card.cost}</div>
+        <div class="head-main">
+          <div class="name">${esc(card.name)}</div>
+          <div class="tags">
+            <span class="tag cat">${cat.label}</span>
+            <span class="tag ${card.target === "self" ? "self" : "opp"}">作用于${targetLabel(card)}</span>
+          </div>
+        </div>
+      </div>
+      <div class="back-body">
+        ${key ? `<div class="back-key">${esc(key)}</div>` : ""}
+        <div class="back-desc" style="font-size:${size}px">${highlightDesc(card.desc)}</div>
+      </div>
+    </div>`;
+}
+
+async function runFlipQueue(snap) {
+  if (flipping || !flipQueue.length) return;
+  const item = flipQueue.shift();
+  const card = snap.state.cards[item.cardId];
+  if (!card) return runFlipQueue(snap);
+
+  // 起点: 直接选的牌从它在牌桌上的位置出发; 通晓/复制得到的牌从选手名牌出发
+  const index = snap.state.display.findIndex((e) => e.cardId === item.cardId && e.pickedBy === item.player);
+  const boardEl = $content.querySelector(".board");
+  const cardEl = index >= 0 && item.via === "pick" ? $content.querySelector(`.card[data-index="${index}"]`) : null;
+  let w = 340, h = 373, x, y, fromPlate = false;
+  if (cardEl && boardEl) {
+    w = cardEl.offsetWidth;
+    h = cardEl.offsetHeight;
+    x = boardEl.offsetLeft + cardEl.offsetLeft;
+    y = boardEl.offsetTop + cardEl.offsetTop;
+  } else {
+    fromPlate = true;
+    x = (item.player === "A" ? 320 : 1600) - w / 2;
+    y = 130 - h / 2;
+  }
+
+  flipping = { ...item, index: cardEl ? index : -1 };
+  cardEl?.classList.add("flying");
+
+  // 搭一张飞行用的牌: 正面和牌桌上一样, 背面是完整信息
+  const entry = { cardId: item.cardId, vetoed: false, pickedBy: item.player };
+  const verb = item.via === "tutor" ? "通晓获得" : item.via === "copy" ? "复制获得" : "选择";
+  const cols = (boardEl && getComputedStyle(boardEl).gridTemplateColumns.split(" ").length) || 4;
+  const dim = document.createElement("div");
+  dim.className = "fx-dim";
+  const fly = document.createElement("div");
+  fly.className = "flip";
+  fly.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  fly.innerHTML = `
+    <div class="flip-inner">
+      <div class="face front">${renderCard(snap, entry, cols, false, -1, verb)}</div>
+      <div class="face back">${renderBack(snap, card, item.player, w, verb)}</div>
+    </div>`;
+  $fx.append(dim, fly);
+  const inner = fly.querySelector(".flip-inner");
+
+  // 目标: 屏幕中央放大
+  const scale = Math.min(1.9, 700 / h, 980 / w);
+  const dx = 960 - (x + w / 2);
+  const dy = 570 - (y + h / 2);
+  const start = fromPlate ? "translate(0,0) scale(0.3)" : "translate(0,0) scale(1)";
+  const center = `translate(${dx}px,${dy}px) scale(${scale})`;
+  const ease = { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" };
+
+  try {
+    dim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, fill: "forwards" });
+    await fly.animate([{ transform: start, opacity: fromPlate ? 0 : 1 }, { transform: center, opacity: 1 }], ease).finished;
+    await inner.animate([{ transform: "rotateY(0deg)" }, { transform: "rotateY(180deg)" }], { duration: 600, easing: "ease-in-out", fill: "forwards" }).finished;
+    await sleep(HOLD_MS);
+    await inner.animate([{ transform: "rotateY(180deg)" }, { transform: "rotateY(360deg)" }], { duration: 500, easing: "ease-in-out", fill: "forwards" }).finished;
+    dim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: "forwards" });
+    await fly.animate([{ transform: center, opacity: 1 }, { transform: start, opacity: fromPlate ? 0 : 1 }], ease).finished;
+  } catch {
+    // 动画被打断(比如切换画面), 直接收尾
+  }
+  dim.remove();
+  fly.remove();
+  flipping = null;
+  $content.querySelector(".card.flying")?.classList.remove("flying");
+  if (lastSnap) runFlipQueue(lastSnap);
+}
+
+// 把描述里的数字(罚时、百分比)标成高亮色, 扫一眼就能看到关键数值
+function highlightDesc(desc) {
+  return esc(desc).replace(/([+＋]\s?\d+\s?s|[-−]\s?\d+\s?s|\d+\s?%|\d+\s?秒|\d+\s?分钟)/g, '<b class="hl">$1</b>');
+}
+
+// "#ff5c5c" → "rgba(255,92,92,a)"
+function tint(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+function renderCard(snap, entry, cols, fresh, index = -1, verb = "选择") {
   const card = snap.state.cards[entry.cardId];
   const cat = CATEGORY[card.category];
   const cls = ["card"];
   if (entry.vetoed) cls.push("vetoed");
   if (entry.pickedBy) cls.push("picked");
   if (fresh) cls.push("fresh");
+  if (flipping && index >= 0 && flipping.index === index) cls.push("flying");
   const key = keyLine(card);
-  const style = `--cat:${cat.color};${entry.pickedBy ? `--pc:${PLAYER_COLOR[entry.pickedBy]}` : ""}`;
+  const style = [
+    `--cat:${cat.color}`,
+    `--cat-bg:${tint(cat.color, 0.16)}`,
+    `--cat-line:${tint(cat.color, 0.55)}`,
+    entry.pickedBy ? `--pc:${PLAYER_COLOR[entry.pickedBy]}` : "",
+  ].join(";");
+
+  // 状态条放在卡片最上方, 不挡住卡名和描述
+  let status = "";
+  if (entry.pickedBy) status = `<div class="status picked-tag">${esc(playerName(snap, entry.pickedBy))} ${verb}</div>`;
+  else if (entry.vetoed) status = `<div class="status vetoed-tag">已禁用</div>`;
 
   return `
-    <div class="${cls.join(" ")}" style="${style}">
-      <div class="top">
+    <div class="${cls.join(" ")}" style="${style}" data-index="${index}">
+      ${status}
+      <div class="card-head">
         <div class="cost ${card.cost < 0 ? "neg" : ""}">${card.cost}</div>
-        <div class="tags">
-          <span class="tag cat">${cat.label}</span>
-          <span class="tag ${card.target === "self" ? "self" : "opp"}">作用于${targetLabel(card)}</span>
+        <div class="head-main">
+          <div class="name">${esc(card.name)}</div>
+          <div class="tags">
+            <span class="tag cat">${cat.label}</span>
+            <span class="tag ${card.target === "self" ? "self" : "opp"}">作用于${targetLabel(card)}</span>
+            <span class="num">#${card.display}</span>
+          </div>
         </div>
-        <span class="num">#${card.display}</span>
       </div>
-      <div class="name">${esc(card.name)}</div>
-      ${key ? `<div class="key">${esc(key)}</div>` : ""}
-      <div class="desc" style="font-size:${descSize(card.desc)}px">${esc(card.desc)}</div>
-      ${entry.vetoed ? `<div class="stamp">已禁用</div>` : ""}
-      ${entry.pickedBy ? `<div class="picked-banner">${esc(playerName(snap, entry.pickedBy))} 选择</div>` : ""}
+      <div class="card-body" data-cat="${cat.label}">
+        ${key ? `<div class="key">${esc(key)}</div>` : ""}
+        <div class="short" style="font-size:${cols > 4 ? 25 : 28}px">${esc(card.short ?? card.desc)}</div>
+      </div>
     </div>`;
 }
 
@@ -251,7 +388,7 @@ function renderDraftView(snap) {
     .map((e, i) => {
       const id = `${i}:${e.cardId}:${e.pickedBy ?? ""}`;
       if (e.pickedBy) nowPicked.add(id);
-      return renderCard(snap, e, i, Boolean(e.pickedBy) && seenOnce && !prevPicked.has(id));
+      return renderCard(snap, e, cols, false, i);
     })
     .join("");
   prevPicked = nowPicked;

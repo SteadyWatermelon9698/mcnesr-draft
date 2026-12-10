@@ -22,7 +22,7 @@ function effectRow(e) {
         ${key ? `<span class="ekey">${esc(key)}</span>` : ""}
         <span class="efrom">${e.from}</span>
       </div>
-      <div class="edesc">${esc(e.card.desc)}</div>
+      <div class="edesc">${esc(e.card.short ?? e.card.desc)}</div>
     </div>`;
 }
 

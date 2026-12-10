@@ -8,7 +8,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 120,
-    "counterLabel": "铁镐/钻镐获得次数"
+    "counterLabel": "铁镐/钻镐获得次数",
+    "short": "对手不能用铁镐、钻石镐",
+    "key": "+120s / 次"
   },
   {
     "id": "no_axe",
@@ -19,7 +21,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 120,
-    "counterLabel": "斧子获得次数"
+    "counterLabel": "斧子获得次数",
+    "short": "对手不能用斧子",
+    "key": "+120s / 次"
   },
   {
     "id": "no_sword",
@@ -30,7 +34,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 30,
-    "counterLabel": "用剑砍击次数"
+    "counterLabel": "用剑砍击次数",
+    "short": "对手不能用剑",
+    "key": "+30s / 次"
   },
   {
     "id": "rainbow",
@@ -41,7 +47,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 60,
-    "counterLabel": "同材质工具违规次数"
+    "counterLabel": "同材质工具违规次数",
+    "short": "对手的工具不能同材质",
+    "key": "+60s / 次"
   },
   {
     "id": "one_food",
@@ -52,7 +60,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 120,
-    "counterLabel": "额外食物种类数"
+    "counterLabel": "额外食物种类数",
+    "short": "对手只能吃一种食物",
+    "key": "+120s / 种"
   },
   {
     "id": "no_mount",
@@ -63,7 +73,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 60,
-    "counterLabel": "召唤坐骑次数"
+    "counterLabel": "召唤坐骑次数",
+    "short": "对手不能召唤坐骑",
+    "key": "+60s / 次"
   },
   {
     "id": "no_tnt",
@@ -74,7 +86,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 60,
-    "counterLabel": "TNT使用次数"
+    "counterLabel": "TNT使用次数",
+    "short": "对手不能用 TNT",
+    "key": "+60s / 次"
   },
   {
     "id": "no_gold",
@@ -85,7 +99,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 120,
-    "counterLabel": "金质装备/工具次数"
+    "counterLabel": "金质装备/工具次数",
+    "short": "对手不能用金装备、金工具",
+    "key": "+120s / 次"
   },
   {
     "id": "no_nether_brick",
@@ -96,7 +112,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 30,
-    "counterLabel": "挖掘下界砖数"
+    "counterLabel": "挖掘下界砖数",
+    "short": "对手不能挖下界砖",
+    "key": "+30s / 次"
   },
   {
     "id": "no_nether_boat",
@@ -107,7 +125,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 90,
-    "counterLabel": "下界放船次数"
+    "counterLabel": "下界放船次数",
+    "short": "对手在下界不能放船",
+    "key": "+90s / 次"
   },
   {
     "id": "no_pearl",
@@ -118,7 +138,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 60,
-    "counterLabel": "投掷珍珠次数"
+    "counterLabel": "投掷珍珠次数",
+    "short": "对手不能扔末影珍珠",
+    "key": "+60s / 次"
   },
   {
     "id": "melee_archer",
@@ -129,7 +151,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 60,
-    "counterLabel": "末地放床次数"
+    "counterLabel": "末地放床次数",
+    "short": "对手在末地不能放床",
+    "key": "+60s / 次"
   },
   {
     "id": "no_spear",
@@ -140,7 +164,9 @@
     "category": "penalty_ban",
     "target": "opponent",
     "penalty": 30,
-    "counterLabel": "长矛使用次数"
+    "counterLabel": "长矛使用次数",
+    "short": "对手不能用长矛",
+    "key": "+30s / 次"
   },
   {
     "id": "hard_mode",
@@ -151,7 +177,9 @@
     "category": "setting",
     "target": "opponent",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "对手改成困难难度",
+    "key": null
   },
   {
     "id": "no_keep_inventory",
@@ -162,7 +190,9 @@
     "category": "setting",
     "target": "opponent",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "对手关闭保留物品栏",
+    "key": null
   },
   {
     "id": "plus_ten_percent",
@@ -173,7 +203,9 @@
     "category": "time_mod",
     "target": "opponent",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "对手的总时间额外增加",
+    "key": "+10%"
   },
   {
     "id": "death_tax",
@@ -184,7 +216,9 @@
     "category": "time_mod",
     "target": "opponent",
     "penalty": 60,
-    "counterLabel": "死亡次数"
+    "counterLabel": "死亡次数",
+    "short": "对手每死一次都要加时",
+    "key": "+60s / 次"
   },
   {
     "id": "piglin_bounty",
@@ -195,7 +229,9 @@
     "category": "time_mod",
     "target": "self",
     "penalty": -10,
-    "counterLabel": "击杀僵尸猪人数"
+    "counterLabel": "击杀僵尸猪人数",
+    "short": "自己击杀僵尸猪人可减免时间",
+    "key": "−10s / 只"
   },
   {
     "id": "late_start",
@@ -206,7 +242,9 @@
     "category": "negative",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "自己晚一点出发",
+    "key": "+90s"
   },
   {
     "id": "hardcore_self",
@@ -217,7 +255,9 @@
     "category": "negative",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "自己关保留物品栏，且不能重开",
+    "key": null
   },
   {
     "id": "short_sight",
@@ -228,7 +268,9 @@
     "category": "negative",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "将自己的视距调成 5 区块",
+    "key": null
   },
   {
     "id": "pole_to_win",
@@ -239,7 +281,9 @@
     "category": "win_condition",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "先进末地直接获胜",
+    "key": null
   },
   {
     "id": "cleanse",
@@ -250,7 +294,9 @@
     "category": "counter",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "解除对手施加的一张卡牌效果",
+    "key": null
   },
   {
     "id": "invest",
@@ -261,7 +307,9 @@
     "category": "draft_mod",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "下回合多选一张",
+    "key": null
   },
   {
     "id": "all_in",
@@ -272,7 +320,9 @@
     "category": "draft_mod",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "下回合可以选择任意数量的牌",
+    "key": null
   },
   {
     "id": "veto",
@@ -283,7 +333,9 @@
     "category": "instant",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "禁掉待选区的一张牌",
+    "key": null
   },
   {
     "id": "shuffle",
@@ -294,7 +346,9 @@
     "category": "instant",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "重洗待选区剩下的牌",
+    "key": null
   },
   {
     "id": "tutor",
@@ -305,7 +359,9 @@
     "category": "instant",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "从卡池里任选一张牌",
+    "key": null
   },
   {
     "id": "std_copy",
@@ -316,7 +372,9 @@
     "category": "instant",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "复制对手选过的一张牌",
+    "key": null
   },
   {
     "id": "reseed",
@@ -327,6 +385,8 @@
     "category": "seed",
     "target": "self",
     "penalty": null,
-    "counterLabel": null
+    "counterLabel": null,
+    "short": "选卡后重选种子，获得先手",
+    "key": null
   }
 ]
