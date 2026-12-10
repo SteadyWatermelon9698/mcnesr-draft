@@ -358,7 +358,8 @@ async function doFlip(item) {
 // ---------------- 洗牌与发牌 ----------------
 
 const DECK = { x: 960, y: 655 }; // 牌叠位置(牌桌中央)
-const DECK_SCALE = 0.55;
+const DECK_SCALE = 0.7;
+const DECK_Z = 1000; // 牌叠永远在发出去的牌上面
 
 function slotRect(index) {
   const board = $content.querySelector(".board");
@@ -414,7 +415,7 @@ function makeDeck(rect, count) {
   const cards = [];
   for (let k = 0; k < count; k++) {
     const el = makeFlyCard(rect, "", true);
-    el.style.zIndex = String(k);
+    el.style.zIndex = String(DECK_Z + k);
     el.style.transform = toDeck(rect, `translateY(${-k * 3}px)`);
     cards.push(el);
   }
@@ -453,7 +454,7 @@ async function riffle(deck, rect) {
   }
   await Promise.all(
     order.map((el, k) => {
-      el.style.zIndex = String(100 + k);
+      el.style.zIndex = String(DECK_Z + 100 + k);
       const from = el._t ?? el.style.transform;
       el._t = toDeck(rect, `translateY(${-k * 3}px)`);
       return anim(el, [{ transform: from }, { transform: el._t }], {
@@ -547,7 +548,7 @@ async function doShuffle(item) {
   // 聚拢
   await Promise.all(
     item.ghosts.map(({ el, rect: r }, k) => {
-      el.style.zIndex = String(k);
+      el.style.zIndex = String(DECK_Z + k);
       const inner = el.querySelector(".flip-inner");
       return Promise.all([
         anim(el, [{ transform: "translate(0,0) scale(1)" }, { transform: toDeck(r, `translateY(${-k * 3}px)`) }], {
