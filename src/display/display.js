@@ -38,8 +38,17 @@ fetch("../../data/seed-art.json")
 let lastSnap = null;
 let prevPicked = new Set(); // 用来给"刚被选走"的牌加动画
 let prevUids = null; // 上一次看到的所有卡实例, 用来发现"刚选到的卡"
-const flipQueue = []; // 等待翻牌展示的卡 [{ player, cardId, via }]
-let flipping = null; // 正在展示的卡 { player, cardId, index }
+// 动画队列: 依次播放, 互不重叠
+//   { type: "flip", player, cardId, via }  选中后放大翻面
+//   { type: "shuffle", old, ghosts }       Shuffle: 剩下的牌聚拢、洗牌、重新发牌
+//   { type: "deal" }                       刚进入选卡画面: 洗牌并发牌
+const fxQueue = [];
+let fxBusy = false;
+let flipping = null; // 正在翻面展示的卡 { index }
+const hiddenSlots = new Set(); // 动画结束前先藏起来的牌桌位置
+let lastView = null;
+let prevState = null;
+let pendingGhosts = null; // 等牌桌画出来后, 给 Shuffle 前的旧牌拍一张"残影"
 let seenOnce = false; // 第一次渲染时不播放动画(比如刷新页面)
 
 // 名字 + 颜色, 用在大字状态里
@@ -56,10 +65,15 @@ function chooseView(snap) {
 
 function render(snap) {
   lastSnap = snap;
-  detectNewPicks(snap);
   const view = chooseView(snap);
+  detectEvents(snap, view);
   $content.innerHTML = view === "seed" ? renderSeedView(snap) : renderDraftView(snap);
-  if (view === "draft") runFlipQueue(snap);
+  if (view === "draft") {
+    if (pendingGhosts) createGhosts(pendingGhosts);
+    runQueue();
+  }
+  pendingGhosts = null;
+  lastView = view;
 }
 
 // ---------------- 顶栏 ----------------
@@ -194,15 +208,56 @@ function renderSeedView(snap) {
 
 // ---------------- 选中后: 放大到中央并翻面 ----------------
 
-// 找出这次快照里新出现的卡实例(直接选的、通晓万物拿的、std::copy 复制的都算), 放进翻牌队列
-function detectNewPicks(snap) {
-  const all = ["A", "B"].flatMap((p) => snap.state.players[p].cards.map((c) => ({ p, c })));
+// 对比上一次快照, 找出需要播放的动画
+function detectEvents(snap, view) {
+  const st = snap.state;
+  const all = ["A", "B"].flatMap((p) => st.players[p].cards.map((c) => ({ p, c })));
+  const openIndices = () => st.display.map((e, i) => (e.pickedBy ? -1 : i)).filter((i) => i >= 0);
+
+  // 1. 新选到的卡(直接选的、通晓万物拿的、std::copy 复制的都算) → 放大翻面
+  let shuffled = false;
   if (prevUids) {
     for (const x of all) {
-      if (!prevUids.has(x.c.uid)) flipQueue.push({ player: x.p, cardId: x.c.cardId, via: x.c.via });
+      if (prevUids.has(x.c.uid)) continue;
+      fxQueue.push({ type: "flip", player: x.p, cardId: x.c.cardId, via: x.c.via });
+      if (x.c.cardId === "shuffle") shuffled = true;
     }
   }
   prevUids = new Set(all.map((x) => x.c.uid));
+
+  // 2. 打出了 Shuffle(包括复制、通晓出来的) → 翻面之后播放洗牌动画
+  if (shuffled && prevState) {
+    const old = prevState.display.map((e, index) => ({ e, index })).filter((x) => !x.e.pickedBy);
+    const item = { type: "shuffle", old, ghosts: [] };
+    fxQueue.push(item);
+    for (const i of openIndices()) hiddenSlots.add(i);
+    pendingGhosts = item;
+  }
+
+  // 3. 刚切到选卡画面、还没人选过卡 → 洗牌并发牌
+  const fresh = st.phase === "draft" && st.display.every((e) => !e.pickedBy && !e.vetoed);
+  if (lastView && lastView !== "draft" && view === "draft" && fresh) {
+    fxQueue.length = 0;
+    fxQueue.push({ type: "deal" });
+    st.display.forEach((_, i) => hiddenSlots.add(i));
+  }
+  prevState = st;
+}
+
+async function runQueue() {
+  if (fxBusy) return;
+  fxBusy = true;
+  while (fxQueue.length) {
+    const item = fxQueue.shift();
+    try {
+      if (item.type === "flip") await doFlip(item);
+      else if (item.type === "shuffle") await doShuffle(item);
+      else if (item.type === "deal") await doDeal();
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  fxBusy = false;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -234,11 +289,10 @@ function renderBack(snap, card, player, w, verb = "选择") {
     </div>`;
 }
 
-async function runFlipQueue(snap) {
-  if (flipping || !flipQueue.length) return;
-  const item = flipQueue.shift();
+async function doFlip(item) {
+  const snap = lastSnap;
   const card = snap.state.cards[item.cardId];
-  if (!card) return runFlipQueue(snap);
+  if (!card) return;
 
   // 起点: 直接选的牌从它在牌桌上的位置出发; 通晓/复制得到的牌从选手名牌出发
   const index = snap.state.display.findIndex((e) => e.cardId === item.cardId && e.pickedBy === item.player);
@@ -298,8 +352,221 @@ async function runFlipQueue(snap) {
   dim.remove();
   fly.remove();
   flipping = null;
-  $content.querySelector(".card.flying")?.classList.remove("flying");
-  if (lastSnap) runFlipQueue(lastSnap);
+  if (!hiddenSlots.has(index)) $content.querySelector(`.card[data-index="${index}"]`)?.classList.remove("flying");
+}
+
+// ---------------- 洗牌与发牌 ----------------
+
+const DECK = { x: 960, y: 655 }; // 牌叠位置(牌桌中央)
+const DECK_SCALE = 0.55;
+
+function slotRect(index) {
+  const board = $content.querySelector(".board");
+  const el = $content.querySelector(`.card[data-index="${index}"]`);
+  if (!board || !el) return null;
+  return { x: board.offsetLeft + el.offsetLeft, y: board.offsetTop + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, el };
+}
+
+function cardBackHTML() {
+  return `<div class="card-back"><div class="cb-inner"><span class="cb-mark">灵活</span><span class="cb-mark">速通杯</span></div></div>`;
+}
+
+function boardCols() {
+  const board = $content.querySelector(".board");
+  return (board && getComputedStyle(board).gridTemplateColumns.split(" ").length) || 4;
+}
+
+// 一张可以飞、可以翻的牌, 放在 rect 的位置; showBack = 一开始显示牌背
+function makeFlyCard(rect, frontHTML, showBack) {
+  const fly = document.createElement("div");
+  fly.className = "flip";
+  fly.style.cssText = `left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px`;
+  fly.innerHTML = `
+    <div class="flip-inner" style="transform:rotateY(${showBack ? 180 : 0}deg)">
+      <div class="face front">${frontHTML}</div>
+      <div class="face back">${cardBackHTML()}</div>
+    </div>`;
+  $fx.append(fly);
+  return fly;
+}
+
+// 从 rect 到牌叠中心的位移
+function toDeck(rect, extra = "") {
+  const dx = DECK.x - (rect.x + rect.w / 2);
+  const dy = DECK.y - (rect.y + rect.h / 2);
+  return `translate(${dx}px,${dy}px) scale(${DECK_SCALE}) ${extra}`;
+}
+
+// Shuffle 前: 给旧牌拍残影, 在 Shuffle 那张牌翻面展示的时候, 牌桌看起来还是原来的样子
+function createGhosts(item) {
+  const cols = boardCols();
+  for (const { e, index } of item.old) {
+    const rect = slotRect(index);
+    if (!rect) continue;
+    const ghost = makeFlyCard(rect, renderCard(lastSnap, { ...e, pickedBy: null }, cols, false, -1), false);
+    ghost.classList.add("ghost");
+    item.ghosts.push({ el: ghost, rect });
+  }
+}
+
+// 在牌叠位置摆一叠牌背, 返回每张牌的元素
+function makeDeck(rect, count) {
+  const cards = [];
+  for (let k = 0; k < count; k++) {
+    const el = makeFlyCard(rect, "", true);
+    el.style.zIndex = String(k);
+    el.style.transform = toDeck(rect, `translateY(${-k * 3}px)`);
+    cards.push(el);
+  }
+  return cards;
+}
+
+const anim = (el, frames, opts) => el.animate(frames, { fill: "forwards", ...opts }).finished;
+
+// 鸽尾式洗牌: 分成左右两半 → 交错落回中间 → 收拢
+async function riffle(deck, rect) {
+  const half = Math.ceil(deck.length / 2);
+  const left = deck.slice(0, half);
+  const right = deck.slice(half);
+  const pos = (k, side, tilt) => toDeck(rect, `translate(${side}px, ${-k * 3}px) rotate(${tilt}deg)`);
+
+  // 分成两半
+  await Promise.all(
+    deck.map((el, k) => {
+      const isLeft = k < half;
+      const kk = isLeft ? k : k - half;
+      const to = pos(kk, isLeft ? -340 : 340, isLeft ? -12 : 12);
+      const from = el._t ?? el.style.transform;
+      el._t = to;
+      return anim(el, [{ transform: from }, { transform: to }], {
+        duration: 380,
+        easing: "cubic-bezier(.3,.7,.3,1)",
+      });
+    }),
+  );
+
+  // 交错落回中间: 左一张、右一张
+  const order = [];
+  for (let k = 0; k < Math.max(left.length, right.length); k++) {
+    if (left[k]) order.push(left[k]);
+    if (right[k]) order.push(right[k]);
+  }
+  await Promise.all(
+    order.map((el, k) => {
+      el.style.zIndex = String(100 + k);
+      const from = el._t ?? el.style.transform;
+      el._t = toDeck(rect, `translateY(${-k * 3}px)`);
+      return anim(el, [{ transform: from }, { transform: el._t }], {
+        duration: 260,
+        delay: k * 55,
+        easing: "ease-in",
+      });
+    }),
+  );
+
+  // 收拢: 轻轻压一下
+  await Promise.all(
+    order.map((el, k) =>
+      anim(
+        el,
+        [
+          { transform: toDeck(rect, `translateY(${-k * 3}px)`) },
+          { transform: toDeck(rect, `translateY(${-k * 1.5}px) scaleY(0.96)`) },
+          { transform: toDeck(rect, `translateY(${-k * 3}px)`) },
+        ],
+        { duration: 260, easing: "ease-in-out" },
+      ),
+    ),
+  );
+  return order;
+}
+
+// 从牌叠把牌发到 indices 这些位置, 落下时翻到正面
+async function dealTo(deck, indices) {
+  const snap = lastSnap;
+  const cols = boardCols();
+  const flights = indices.map(async (index, n) => {
+    const rect = slotRect(index);
+    const entry = snap.state.display[index];
+    if (!rect || !entry) {
+      hiddenSlots.delete(index);
+      return;
+    }
+    await sleep(n * 140);
+    deck.pop()?.remove();
+    const fly = makeFlyCard(rect, renderCard(snap, entry, cols, false, -1), true);
+    fly.style.zIndex = "300";
+    const inner = fly.querySelector(".flip-inner");
+    await Promise.all([
+      anim(fly, [{ transform: toDeck(rect) }, { transform: "translate(0,0) scale(1)" }], { duration: 520, easing: "cubic-bezier(.2,.8,.2,1)" }),
+      anim(inner, [{ transform: "rotateY(180deg)" }, { transform: "rotateY(0deg)" }], { duration: 520, delay: 120, easing: "ease-in-out" }),
+    ]);
+    hiddenSlots.delete(index);
+    $content.querySelector(`.card[data-index="${index}"]`)?.classList.remove("flying");
+    fly.remove();
+  });
+  await Promise.all(flights);
+  await Promise.all(deck.map((el) => anim(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 250 })));
+  deck.forEach((el) => el.remove());
+}
+
+// 刚进入选卡画面: 牌叠出现 → 鸽尾洗牌 → 发牌
+async function doDeal() {
+  const indices = lastSnap.state.display.map((_, i) => i);
+  const rect = slotRect(indices[0]);
+  if (!rect) {
+    indices.forEach((i) => hiddenSlots.delete(i));
+    return;
+  }
+  const deck = makeDeck(rect, Math.max(12, indices.length + 2));
+  await Promise.all(
+    deck.map((el, k) =>
+      anim(el, [{ opacity: 0, transform: toDeck(rect, `translateY(${-k * 3 - 60}px)`) }, { opacity: 1, transform: el.style.transform }], {
+        duration: 400,
+        delay: k * 25,
+        easing: "ease-out",
+      }),
+    ),
+  );
+  await sleep(200);
+  const order = await riffle(deck, rect);
+  await sleep(150);
+  await dealTo(order, indices);
+}
+
+// Shuffle: 剩下的牌翻到背面聚拢到中央 → 鸽尾洗牌 → 发到空位
+async function doShuffle(item) {
+  const indices = [...hiddenSlots].sort((a, b) => a - b);
+  const rect = item.ghosts[0]?.rect ?? slotRect(indices[0]);
+  if (!rect) {
+    item.ghosts.forEach((g) => g.el.remove());
+    indices.forEach((i) => hiddenSlots.delete(i));
+    return;
+  }
+
+  // 聚拢
+  await Promise.all(
+    item.ghosts.map(({ el, rect: r }, k) => {
+      el.style.zIndex = String(k);
+      const inner = el.querySelector(".flip-inner");
+      return Promise.all([
+        anim(el, [{ transform: "translate(0,0) scale(1)" }, { transform: toDeck(r, `translateY(${-k * 3}px)`) }], {
+          duration: 600,
+          delay: k * 70,
+          easing: "cubic-bezier(.4,0,.2,1)",
+        }),
+        anim(inner, [{ transform: "rotateY(0deg)" }, { transform: "rotateY(180deg)" }], { duration: 400, delay: k * 70, easing: "ease-in-out" }),
+      ]);
+    }),
+  );
+
+  // 残影换成标准牌叠(都是牌背, 看起来一样), 再洗牌、发牌
+  item.ghosts.forEach((g) => g.el.remove());
+  const deck = makeDeck(rect, Math.max(item.ghosts.length, indices.length, 8));
+  await sleep(150);
+  const order = await riffle(deck, rect);
+  await sleep(150);
+  await dealTo(order, indices);
 }
 
 // 把描述里的数字(罚时、百分比)标成高亮色, 扫一眼就能看到关键数值
@@ -320,7 +587,7 @@ function renderCard(snap, entry, cols, fresh, index = -1, verb = "选择") {
   if (entry.vetoed) cls.push("vetoed");
   if (entry.pickedBy) cls.push("picked");
   if (fresh) cls.push("fresh");
-  if (flipping && index >= 0 && flipping.index === index) cls.push("flying");
+  if (index >= 0 && ((flipping && flipping.index === index) || hiddenSlots.has(index))) cls.push("flying");
   const key = keyLine(card);
   const style = [
     `--cat:${cat.color}`,

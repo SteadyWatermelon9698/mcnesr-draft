@@ -478,3 +478,29 @@ body.transparent { background: transparent; }
 .back-key { font-size: 24px; font-weight: 900; color: var(--cat); }
 .back-desc { line-height: 1.5; color: #eef0f3; }
 .back-desc .hl { color: var(--cat); font-weight: 900; }
+
+/* ---------- 牌背 / 洗牌发牌 ---------- */
+.flip .face .card-back { width: 100%; height: 100%; }
+.card-back {
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 3px solid #4a5163;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.035) 0 12px, transparent 12px 24px),
+    #1b1f2a;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  padding: 14px;
+}
+.card-back .cb-inner {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 2px dashed rgba(255, 209, 102, 0.45);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.card-back .cb-mark { font-size: 44px; font-weight: 900; color: #ffd166; letter-spacing: 6px; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.5); }
