@@ -1,7 +1,27 @@
 {
-  "村庄+岩浆湖": { "file": "village-lava", "focus": "50% 50%" },
-  "埋藏的宝藏+岩浆湖": { "file": "treasure-lava", "focus": "50% 50%" },
-  "神殿+岩浆湖(+村庄)": { "file": "temple-lava", "focus": "50% 50%" },
-  "废弃的传送门": { "file": "ruined-portal", "focus": "50% 50%" },
-  "埋藏的宝藏+要塞": { "file": "treasure-stronghold", "focus": "50% 50%" }
+  "村庄+岩浆湖": {
+    "file": "village-lava",
+    "focus": "50% 50%",
+    "scale": 1
+  },
+  "埋藏的宝藏+岩浆湖": {
+    "file": "treasure-lava",
+    "focus": "50% 50%",
+    "scale": 0.8
+  },
+  "神殿+岩浆湖(+村庄)": {
+    "file": "temple-lava",
+    "focus": "50% 50%",
+    "scale": 0.8
+  },
+  "废弃的传送门": {
+    "file": "ruined-portal",
+    "focus": "50% 50%",
+    "scale": 0.8
+  },
+  "埋藏的宝藏+要塞": {
+    "file": "treasure-stronghold",
+    "focus": "50% 50%",
+    "scale": 1
+  }
 }

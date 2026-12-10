@@ -123,12 +123,17 @@ function seedLines(name) {
 }
 
 // 种子框的背景图层。同时写 .jpg 和 .png 两个地址: 哪个存在就显示哪个(都存在时 jpg 在上面)
+// scale: 1 = 刚好铺满框; 小于 1 = 图片缩小(比如 0.8 是框高度的 80%), 空出来的地方用同一张图的模糊版垫底
 function seedBg(name) {
   const art = seedArt[name];
   if (!art?.file) return "";
   const base = `../../assets/seeds/${encodeURIComponent(art.file)}`;
-  const style = `background-image:url('${base}.jpg'),url('${base}.png');background-position:${esc(art.focus ?? "50% 50%")}`;
-  return `<div class="seed-bg" style="${style}"></div><div class="seed-shade"></div>`;
+  const img = `background-image:url('${base}.jpg'),url('${base}.png')`;
+  const scale = Math.min(1, Math.max(0.3, Number(art.scale) || 1));
+  const size = scale < 1 ? `auto ${Math.round(scale * 100)}%` : "cover";
+  const blur = scale < 1 ? `<div class="seed-blur" style="${img}"></div>` : "";
+  const style = `${img};background-size:${size};background-position:${esc(art.focus ?? "50% 50%")}`;
+  return `${blur}<div class="seed-bg" style="${style}"></div><div class="seed-shade"></div>`;
 }
 
 function renderSeedView(snap) {
