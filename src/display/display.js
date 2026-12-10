@@ -507,8 +507,115 @@ async function dealTo(deck, indices) {
     fly.remove();
   });
   await Promise.all(flights);
-  await Promise.all(deck.map((el) => anim(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 250 })));
+  await teleportAway(deck);
   deck.forEach((el) => el.remove());
+}
+
+// ---------------- 牌叠瞬移消失 ----------------
+
+const VOID = ["#cc66ff", "#a43cf0", "#e9a8ff", "#7a2bd1", "#f2c6ff"];
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// 一颗像素粒子: 从 (x,y) 出发, 位移 (dx,dy), 慢慢淡出
+function particle(x, y, dx, dy, dur, delay = 0) {
+  const p = document.createElement("div");
+  const size = Math.round(rnd(7, 16));
+  const c = VOID[Math.floor(Math.random() * VOID.length)];
+  p.className = "void-p";
+  p.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;background:${c};box-shadow:0 0 ${size}px ${c}`;
+  $fx.append(p);
+  return p
+    .animate(
+      [
+        { transform: "translate(0,0) scale(1)", opacity: 0 },
+        { opacity: 1, offset: 0.15 },
+        { transform: `translate(${dx}px,${dy}px) scale(0.3)`, opacity: 0 },
+      ],
+      { duration: dur, delay, easing: "cubic-bezier(.2,.6,.4,1)", fill: "forwards" },
+    )
+    .finished.then(() => p.remove());
+}
+
+// 向四周炸开, 带一点向上飘
+function burst(x, y, n, spread = 170) {
+  const list = [flash(x, y)];
+  for (let i = 0; i < n; i++) {
+    const a = rnd(0, Math.PI * 2);
+    const r = rnd(spread * 0.3, spread);
+    list.push(particle(x + rnd(-40, 40), y + rnd(-60, 60), Math.cos(a) * r, Math.sin(a) * r - rnd(20, 90), rnd(500, 950), rnd(0, 120)));
+  }
+  return Promise.all(list);
+}
+
+// 瞬移瞬间的一团紫光
+function flash(x, y) {
+  const f = document.createElement("div");
+  f.className = "void-flash";
+  f.style.cssText = `left:${x - 160}px;top:${y - 200}px`;
+  $fx.append(f);
+  return f
+    .animate([{ opacity: 0.9, transform: "scale(0.4)" }, { opacity: 0, transform: "scale(1.2)" }], { duration: 450, easing: "ease-out", fill: "forwards" })
+    .finished.then(() => f.remove());
+}
+
+// 从四周吸进来
+function charge(x, y, n, radius = 240, dur = 520) {
+  const list = [];
+  for (let i = 0; i < n; i++) {
+    const a = rnd(0, Math.PI * 2);
+    const r = rnd(radius * 0.6, radius);
+    list.push(particle(x + Math.cos(a) * r, y + Math.sin(a) * r, -Math.cos(a) * r, -Math.sin(a) * r, dur, rnd(0, dur * 0.5)));
+  }
+  return Promise.all(list);
+}
+
+// 把整叠牌一起变换: 位移(dx,dy)是画面像素, 叠加在每张牌原来的位置上
+function moveDeck(deck, from, to, duration, easing = "linear") {
+  const tf = (st) => (el) => `${el._t ?? el.style.transform} translate(${st.dx / DECK_SCALE}px,${st.dy / DECK_SCALE}px) scale(${st.sx},${st.sy})`;
+  return Promise.all(
+    deck.map((el) =>
+      anim(el, [{ transform: tf(from)(el), opacity: from.o }, { transform: tf(to)(el), opacity: to.o }], { duration, easing }),
+    ),
+  );
+}
+
+// 牌叠: 粒子聚集 → 压成一条线消失 → 在别处闪现 → 再闪一次 → 彻底消失
+async function teleportAway(deck) {
+  if (!deck.length) return;
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const hops = [
+    { dx: 0, dy: 0 },
+    { dx: side * rnd(260, 360), dy: rnd(-140, -80) },
+    { dx: -side * rnd(180, 300), dy: rnd(-260, -200) },
+  ];
+  const st = (h, sx, sy, o) => ({ ...h, sx, sy, o });
+  const lingering = [];
+
+  // 聚气: 粒子吸进来, 牌叠轻微抖动
+  const ch = charge(DECK.x, DECK.y, 55);
+  let prev = hops[0];
+  for (let i = 0; i < 6; i++) {
+    const j = { dx: rnd(-5, 5), dy: rnd(-4, 4) };
+    await moveDeck(deck, st(prev, 1, 1, 1), st(j, 1, 1, 1), 70);
+    prev = j;
+  }
+  await moveDeck(deck, st(prev, 1, 1, 1), st(hops[0], 1, 1, 1), 50);
+  await ch;
+
+  for (let k = 0; k < hops.length; k++) {
+    const h = hops[k];
+    // 原地压成竖线消失 + 炸开
+    lingering.push(burst(DECK.x + h.dx, DECK.y + h.dy, k === hops.length - 1 ? 80 : 45));
+    await moveDeck(deck, st(h, 1, 1, 1), st(h, 0.04, 1.3, 0), 130, "ease-in");
+    if (k === hops.length - 1) break;
+    // 下一个位置闪现
+    const n = hops[k + 1];
+    await sleep(60);
+    lingering.push(burst(DECK.x + n.dx, DECK.y + n.dy, 28, 120));
+    await moveDeck(deck, st(n, 0.04, 1.3, 0), st(n, 1, 1, 1), 130, "ease-out");
+    await sleep(280);
+  }
+  await Promise.all(lingering);
 }
 
 // 刚进入选卡画面: 牌叠出现 → 鸽尾洗牌 → 发牌
