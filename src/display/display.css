@@ -579,3 +579,17 @@ body.transparent { background: transparent; }
 @keyframes gem-glow { 0%, 100% { opacity: 0.55; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.2); } }
 @keyframes star-twinkle { 0%, 100% { opacity: 1; } 40% { opacity: 0.25; } 70% { opacity: 0.7; } }
 @media (prefers-reduced-motion: reduce) { .emblem * { animation: none !important; } }
+
+/* ---------- 转场 ---------- */
+.scene-fx { position: absolute; inset: 0; z-index: 1900; pointer-events: none; }
+.scene-block {
+  position: absolute;
+  box-sizing: border-box;
+  background: var(--obsidian-tex), linear-gradient(165deg, #1d1530, #110c1b);
+  background-size: 48px 48px, auto;
+  image-rendering: pixelated;
+  border: 1px solid rgba(204, 102, 255, 0.10);
+  opacity: 0;
+}
+.scene-mark { position: absolute; left: 50%; top: 50%; width: 420px; opacity: 0; z-index: 1; }
+.scene-mark .emblem { width: 100%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 0 30px rgba(204, 102, 255, 0.6)); }

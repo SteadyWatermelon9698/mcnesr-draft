@@ -47,7 +47,7 @@ const fxQueue = [];
 let fxBusy = false;
 let flipping = null; // 正在翻面展示的卡 { index }
 const hiddenSlots = new Set(); // 动画结束前先藏起来的牌桌位置
-let lastView = null;
+let shownView = null; // 屏幕上现在显示的画面; 切换画面要等前面的动画播完, 再播转场动画
 let lastStage = null; // 不管 ?view= 固定成什么, 比赛流程本身处在哪个画面
 let prevState = null;
 let pendingGhosts = null; // 等牌桌画出来后, 给 Shuffle 前的旧牌拍一张"残影"
@@ -67,15 +67,28 @@ function chooseView(snap, ignoreFixed = false) {
 
 function render(snap) {
   lastSnap = snap;
-  const view = chooseView(snap);
-  detectEvents(snap, view);
-  $content.innerHTML = view === "title" ? renderTitleView(snap) : view === "seed" ? renderSeedView(snap) : renderDraftView(snap);
-  if (view === "draft") {
-    if (pendingGhosts) createGhosts(pendingGhosts);
-    runQueue();
+  const want = chooseView(snap);
+  const deal = detectEvents(snap, want);
+  if (deal) fxQueue.length = 0; // 新的一局: 之前没播完的动画都不要了
+  if (shownView === null) shownView = want; // 页面刚打开: 直接显示, 不播转场
+  // 画面要换: 排在已有动画(比如最后一张牌的翻面)后面播转场
+  else if (want !== shownView && !fxQueue.some((i) => i.type === "scene")) fxQueue.push({ type: "scene" });
+  if (deal) fxQueue.push({ type: "deal" });
+  renderContent();
+  runQueue();
+}
+
+// 按 shownView 画出当前画面(用最新的数据)
+function renderContent() {
+  let snap = lastSnap;
+  // 斗转星移: 数据已经回到种子 BP, 但屏幕还停在选卡画面播最后一张牌, 这时按"选卡结束"来画
+  if (shownView === "draft" && ["setup", "seedBan", "seedPick"].includes(snap.state.phase)) {
+    snap = { ...snap, state: { ...snap.state, phase: "done" } };
   }
+  $content.innerHTML =
+    shownView === "title" ? renderTitleView(snap) : shownView === "seed" ? renderSeedView(snap) : renderDraftView(snap);
+  if (shownView === "draft" && pendingGhosts) createGhosts(pendingGhosts);
   pendingGhosts = null;
-  lastView = view;
 }
 
 // ---------------- 标题画面 ----------------
@@ -258,12 +271,14 @@ function detectEvents(snap, view) {
   const stage = chooseView(snap, true);
   const justSwitched = lastStage ? lastStage !== "draft" : Date.now() - (snap.updatedAt || 0) < 5000;
   lastStage = stage;
+  let deal = false;
   if (view === "draft" && stage === "draft" && fresh && justSwitched) {
-    fxQueue.length = 0;
-    fxQueue.push({ type: "deal" });
+    deal = true;
+    hiddenSlots.clear();
     st.display.forEach((_, i) => hiddenSlots.add(i));
   }
   prevState = st;
+  return deal;
 }
 
 async function runQueue() {
@@ -272,7 +287,10 @@ async function runQueue() {
   while (fxQueue.length) {
     const item = fxQueue.shift();
     try {
-      if (item.type === "flip") await doFlip(item);
+      if (item.type === "scene") await doScene();
+      // 翻牌、洗牌、发牌只在选卡画面播放
+      else if (shownView !== "draft") hiddenSlots.clear();
+      else if (item.type === "flip") await doFlip(item);
       else if (item.type === "shuffle") await doShuffle(item);
       else if (item.type === "deal") await doDeal();
     } catch (e) {
@@ -544,6 +562,66 @@ async function dealTo(deck, indices) {
     ),
   );
   await Promise.all(particles);
+}
+
+// ---------------- 转场: 黑曜石方块铺满屏幕 → 换画面 → 方块散开 ----------------
+
+const SCENE_COLS = 16;
+const SCENE_ROWS = 9;
+
+async function doScene() {
+  const target = chooseView(lastSnap);
+  if (target === shownView) return;
+  const W = 1920 / SCENE_COLS;
+  const H = 1080 / SCENE_ROWS;
+  const layer = document.createElement("div");
+  layer.className = "scene-fx";
+  $fx.append(layer);
+  const blocks = [];
+  for (let r = 0; r < SCENE_ROWS; r++) {
+    for (let c = 0; c < SCENE_COLS; c++) {
+      const b = document.createElement("div");
+      b.className = "scene-block";
+      b.style.cssText = `left:${c * W}px;top:${r * H}px;width:${W + 1}px;height:${H + 1}px`;
+      layer.append(b);
+      // 从左上往右下扫过去, 带一点随机, 像一块块方块落下来
+      blocks.push({ b, d: (c + r) * 28 + Math.random() * 90 });
+    }
+  }
+  const pop = (b, d, show) =>
+    b
+      .animate(
+        show
+          ? [{ opacity: 0, transform: "scale(0.3)" }, { opacity: 1, transform: "scale(1)" }]
+          : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.3)" }],
+        { duration: 260, delay: d, easing: show ? "cubic-bezier(.2,.8,.3,1.2)" : "ease-in", fill: "both" },
+      )
+      .finished;
+
+  // 1. 铺满
+  await Promise.all(blocks.map(({ b, d }) => pop(b, d, true)));
+
+  // 2. 中间闪一下标志, 同时在后面换画面
+  const mark = document.createElement("div");
+  mark.className = "scene-mark";
+  mark.innerHTML = emblemSVG();
+  layer.append(mark);
+  shownView = target;
+  renderContent();
+  burst(960, 540, Math.round(60 * PARTICLES), 320);
+  await mark.animate(
+    [
+      { opacity: 0, transform: "translate(-50%,-50%) scale(0.6)" },
+      { opacity: 1, transform: "translate(-50%,-50%) scale(1)", offset: 0.35 },
+      { opacity: 1, transform: "translate(-50%,-50%) scale(1.04)", offset: 0.75 },
+      { opacity: 0, transform: "translate(-50%,-50%) scale(1.15)" },
+    ],
+    { duration: 700, easing: "ease-out", fill: "forwards" },
+  ).finished;
+
+  // 3. 方块散开, 露出新画面
+  await Promise.all(blocks.map(({ b, d }) => pop(b, d, false)));
+  layer.remove();
 }
 
 // ---------------- 牌叠瞬移消失 ----------------

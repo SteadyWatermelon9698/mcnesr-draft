@@ -55,8 +55,8 @@ function rebuild() {
 }
 
 function save() {
-  // 回到种子 BP(比如撤销)时, 下次选完种子仍然先停在种子结果画面
-  if (session && state && ["setup", "seedBan", "seedPick"].includes(state.phase) && !state.reseeding) {
+  // 回到种子 BP(撤销, 或者斗转星移重新选种)时, 选完种子仍然先停在种子结果画面
+  if (session && state && ["setup", "seedBan", "seedPick"].includes(state.phase)) {
     session.draftShown = false;
   }
   try {
